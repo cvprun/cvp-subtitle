@@ -13,9 +13,16 @@ import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 
 import {chromium} from '@playwright/test';
+import react from '@vitejs/plugin-react';
 import {build, preview} from 'vite';
 
 const PORT = 48963;
+
+/** 의존성 모듈의 덩어리 이름(`vendor-<패키지>`). */
+function vendorChunk(id) {
+  const m = /node_modules[\\/]((?:@[^\\/]+[\\/])?[^\\/]+)/.exec(id);
+  return m ? `vendor-${m[1].replace(/[@\\/]/g, '-')}` : null;
+}
 
 /** `public/_headers` 의 `/*` 절에서 CSP 를 읽는다. */
 function demoCsp(root) {
@@ -132,14 +139,19 @@ export default async function browserSmoke({root, smoke}) {
     readFileSync(join(root, 'e2e-tests/files/clip.webm'))
   );
 
+  // 소비자처럼 빌드한다: React 플러그인이 의존성(Radix · lucide)의 "use client" 지시문을 처리한다.
   await build({
     root: dir,
     configFile: false,
     logLevel: 'warn',
+    plugins: [react()],
     build: {
       rolldownOptions: {
         output: {
-          codeSplitting: {groups: [{name: 'vendor', test: /node_modules/}]},
+          // 의존성은 패키지마다 덩어리를 나눈다(한 덩어리가 Vite 의 500 kB 경고를 넘지 않는다, pack-check.mjs 와 같다).
+          codeSplitting: {
+            groups: [{name: vendorChunk, debugName: 'vendor', test: /node_modules/}],
+          },
         },
       },
     },

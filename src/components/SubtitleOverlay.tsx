@@ -85,8 +85,10 @@ export default function SubtitleOverlay({
     onCanvasRef.current = onCanvas;
   }, [onCanvas]);
 
-  // 인스턴스는 video · 폴백 글꼴이 바뀔 때만 다시 만든다. 트랙 텍스트 교체는 아래 effect 가
-  // setTrack 으로 처리하므로 WASM 을 다시 기동하지 않는다.
+  // 인스턴스는 video · 폴백 글꼴이 바뀔 때와 글자가 생기고 없어질 때만 다시 만든다. 트랙 텍스트
+  // 교체는 아래 effect 가 setTrack 으로 처리하므로 WASM 을 다시 기동하지 않는다. 글자가 비어 있다가
+  // 나중에 오는 경우(편집기의 디바운스된 미리보기)도 여기서 만든다.
+  const hasTrack = Boolean(assText);
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!video || !canvas || !assText) {
@@ -136,7 +138,7 @@ export default function SubtitleOverlay({
     // 이후 변경은 setTrack 이 담당한다(편집기 미리보기가 매 타건마다 WASM 을
     // 다시 기동하면 안 된다).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [video, fallbackFontUrl]);
+  }, [video, fallbackFontUrl, hasTrack]);
 
   // 트랙 교체는 워커 원격 핸들에 있다(인스턴스 메서드가 아니다).
   useEffect(() => {

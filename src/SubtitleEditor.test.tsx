@@ -1,0 +1,956 @@
+import {fireEvent, render, screen, waitFor} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import i18n from 'i18next';
+import {afterAll, beforeAll, beforeEach, describe, expect, it, vi} from 'vitest';
+
+import {fromSidecar, toSidecar} from '@/lib/bake';
+import type {ShapeTrack} from '@/lib/shapes';
+import SubtitleEditor, {
+  type SubtitleEditorProps,
+  type SubtitleEditorSavePayload,
+} from '@/SubtitleEditor';
+
+// videos 의 페이지 시험(`[subtitleId].test.tsx`)에서 편집 동작을 보는 건을 옮겼다. 서버 · 역할 · 주소를 보는 건은
+// 옮기지 않았다(docs/guides/origin.md "옮기며 바꾼 것").
+
+// CodeMirror 는 contenteditable 이라 jsdom 에서 다루기 어려워 textarea 로 대체한다.
+vi.mock('@uiw/react-codemirror', () => ({
+  default: ({value}: {value: string}) => (
+    <textarea data-testid="raw-source" defaultValue={value} />
+  ),
+}));
+
+// 실제 미리보기는 jassub(워커 · wasm)를 끌어온다. 편집기 시험의 관심사가 아니다. 미리보기 글자를 속성으로 드러낸다.
+// 영상 길이는 12초로 알린다(타임라인의 폭).
+vi.mock('@/components/PreviewPlayer', () => ({
+  default: ({
+    assText,
+    onVideoElement,
+  }: {
+    assText?: string;
+    onVideoElement?: (element: HTMLVideoElement | null) => void;
+  }) => (
+    <div data-testid="preview-player" data-track={assText}>
+      <video
+        ref={el => {
+          if (el) Object.defineProperty(el, 'duration', {value: 12});
+          onVideoElement?.(el);
+        }}
+      />
+    </div>
+  ),
+}));
+
+const SOURCE = `[Script Info]
+ScriptType: v4.00+
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Arial,48,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,1,2,20,20,40,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:01.00,0:00:03.00,Default,,0000,0000,0000,,첫 줄
+`;
+
+/**
+ * 그리드의 한 줄을 마우스로 누른다. `pointerType` 을 비워 두면 Radix ContextMenu 가
+ * 터치로 보고 700ms 길게 누르기 타이머를 건다 — 테스트가 그보다 오래 걸리면 메뉴가
+ * 열려 `body` 에 `pointer-events: none` 이 걸리고 뒤따르는 클릭이 전부 막힌다.
+ */
+function pressRow(rowIndex = 0, init: PointerEventInit = {}) {
+  fireEvent.pointerDown(screen.getAllByTestId('event-row')[rowIndex], {
+    pointerType: 'mouse',
+    ...init,
+  });
+}
+
+/** 그리드에서 한 줄을 고르고 편집 박스 본문에 글자를 넣는다. */
+async function typeIntoCue(text: string, rowIndex = 0) {
+  pressRow(rowIndex);
+  await userEvent.type(await screen.findByTestId('cue-text-editor'), text);
+}
+
+/** 첫 행의 시작·끝 셀. 그리드는 시간을 입력이 아니라 글자로 보여 준다. */
+function cueTimes(rowIndex = 0) {
+  const cells = screen.getAllByTestId('event-row')[rowIndex].querySelectorAll('td');
+  return [cells[2].textContent, cells[3].textContent];
+}
+
+/** 처음 자막 · 도형 · 저장. 각 시험이 렌더하기 전에 고친다. */
+const fixture: {ass: string; shapes: ShapeTrack[] | undefined} = {
+  ass: SOURCE,
+  shapes: undefined,
+};
+const onSave = vi.fn<(payload: SubtitleEditorSavePayload) => Promise<void>>();
+const onDirtyChange = vi.fn<(dirty: boolean) => void>();
+
+function editorProps(props: Partial<SubtitleEditorProps> = {}): SubtitleEditorProps {
+  return {
+    documentKey: 's1',
+    video: {src: 'blob:clip'},
+    initialAss: fixture.ass,
+    initialShapes: fixture.shapes,
+    onSave,
+    onDirtyChange,
+    ...props,
+  };
+}
+
+function renderEditor(props: Partial<SubtitleEditorProps> = {}) {
+  return render(<SubtitleEditor {...editorProps(props)} />);
+}
+
+// 문구 단언은 영어 번역을 본다 — 기본 언어는 ko 다.
+beforeAll(async () => {
+  await i18n.changeLanguage('en');
+});
+afterAll(async () => {
+  await i18n.changeLanguage('ko');
+});
+
+beforeEach(() => {
+  fixture.ass = SOURCE;
+  // 도형이 없는 자막이 기본값이다.
+  fixture.shapes = undefined;
+  onSave.mockReset().mockResolvedValue(undefined);
+  onDirtyChange.mockReset();
+});
+
+describe('SubtitleEditor', () => {
+  it('opens read-only without a save button', async () => {
+    renderEditor({readOnly: true});
+    await screen.findAllByTestId('event-row');
+    expect(screen.queryByTestId('subtitle-save')).toBeNull();
+    expect(screen.getByTestId('subtitle-status')).toHaveTextContent('Read-only');
+  });
+
+  it('loads the track and lists its cues', async () => {
+    renderEditor();
+    expect(await screen.findByTestId('event-grid')).toBeInTheDocument();
+    expect(screen.getAllByTestId('event-row')).toHaveLength(1);
+    expect(screen.getByTestId('cue-text')).toHaveTextContent('첫 줄');
+  });
+
+  it('fills the main area instead of a width-capped page container', async () => {
+    renderEditor();
+    const shell = await screen.findByTestId('subtitle-editor-shell');
+    // host 가 준 자리를 채운다 — 폭 제한이 없고, 높이는 뷰포트 식이 아니라 host 의 틀이 정한다.
+    expect(shell).toHaveClass('min-h-0', 'flex-1');
+    expect(shell.className).not.toMatch(/100vh|100dvh|h-screen/);
+    expect(shell.className).not.toContain('max-w-');
+  });
+
+  it('lays the video, timeline and cue grid out as separate regions', async () => {
+    renderEditor();
+    await screen.findByTestId('event-grid');
+    expect(screen.getByTestId('subtitle-editor-stage')).toBeInTheDocument();
+    expect(screen.getByTestId('subtitle-timeline')).toBeInTheDocument();
+    // 큐 목록은 아래쪽 전체 폭 영역이 소유한다.
+    expect(screen.getByTestId('subtitle-editor-grid')).toContainElement(
+      screen.getByTestId('event-grid')
+    );
+  });
+
+  it('keeps save disabled until something changes', async () => {
+    renderEditor();
+    await screen.findByTestId('event-grid');
+    expect(screen.getByTestId('subtitle-save')).toBeDisabled();
+
+    await typeIntoCue('!');
+    await waitFor(() => expect(screen.getByTestId('subtitle-save')).toBeEnabled());
+  });
+
+  it('writes the serialized document back and goes clean', async () => {
+    renderEditor();
+    await screen.findByTestId('event-grid');
+
+    await typeIntoCue('!');
+    await userEvent.click(await screen.findByTestId('subtitle-save'));
+
+    await waitFor(() => expect(onSave).toHaveBeenCalled());
+    const [{ass: text, shapes}] = onSave.mock.calls[0];
+    expect(shapes).toEqual([]);
+    expect(text).toContain('첫 줄!');
+    expect(text).toContain('[Events]');
+
+    await waitFor(() => expect(screen.getByTestId('subtitle-save')).toBeDisabled());
+  });
+
+  it('surfaces a save failure and stays dirty', async () => {
+    onSave.mockRejectedValue(new Error('Insufficient permissions'));
+    renderEditor();
+    await screen.findByTestId('event-grid');
+
+    await typeIntoCue('!');
+    await userEvent.click(await screen.findByTestId('subtitle-save'));
+
+    expect(await screen.findByTestId('subtitle-editor-error')).toHaveTextContent(
+      'Insufficient permissions'
+    );
+    expect(screen.getByTestId('subtitle-save')).toBeEnabled();
+  });
+
+  it('undoes an edit', async () => {
+    renderEditor();
+    await screen.findByTestId('event-grid');
+
+    await typeIntoCue('!');
+    await waitFor(() =>
+      expect(screen.getByTestId('cue-text-editor')).toHaveValue('첫 줄!')
+    );
+
+    await userEvent.click(screen.getByTestId('subtitle-undo'));
+    await waitFor(() =>
+      expect(screen.getByTestId('cue-text-editor')).toHaveValue('첫 줄')
+    );
+  });
+
+  it('feeds the edited document to the preview player', async () => {
+    renderEditor();
+    await screen.findByTestId('event-grid');
+    await waitFor(() =>
+      expect(screen.getByTestId('preview-player')).toHaveAttribute(
+        'data-track',
+        expect.stringContaining('첫 줄')
+      )
+    );
+  });
+
+  it('adds a cue from the toolbar', async () => {
+    renderEditor();
+    await screen.findByTestId('event-grid');
+
+    await userEvent.click(screen.getByTestId('cue-add'));
+    await waitFor(() => expect(screen.getAllByTestId('event-row')).toHaveLength(2));
+  });
+
+  it('shows the same cues on the timeline', async () => {
+    renderEditor();
+    await screen.findByTestId('event-grid');
+    expect(screen.getByTestId('subtitle-timeline')).toBeInTheDocument();
+    expect(screen.getAllByTestId('timeline-cue')).toHaveLength(1);
+  });
+
+  it('shares the selection between the timeline and the cue list', async () => {
+    renderEditor();
+    await screen.findByTestId('event-grid');
+
+    fireEvent.pointerDown(screen.getByTestId('timeline-cue'), {
+      clientX: 40,
+      pointerId: 1,
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId('event-row')).toHaveAttribute('data-selected')
+    );
+  });
+
+  it('records a timeline drag as a single undo step', async () => {
+    renderEditor();
+    await screen.findByTestId('event-grid');
+    const block = screen.getByTestId('timeline-cue');
+
+    fireEvent.pointerDown(block, {clientX: 40, pointerId: 1});
+    fireEvent.pointerMove(block, {clientX: 60, pointerId: 1});
+    fireEvent.pointerMove(block, {clientX: 80, pointerId: 1});
+    fireEvent.pointerUp(block, {clientX: 80, pointerId: 1});
+
+    await waitFor(() => expect(cueTimes()).toEqual(['0:00:03.00', '0:00:05.00']));
+
+    // One undo puts the cue back where it started - the intermediate drag
+    // positions never reached the store.
+    await userEvent.click(screen.getByTestId('subtitle-undo'));
+    await waitFor(() => expect(cueTimes()).toEqual(['0:00:01.00', '0:00:03.00']));
+  });
+});
+
+describe('SubtitleEditor selection', () => {
+  const MULTI =
+    SOURCE + 'Dialogue: 0,0:00:05.00,0:00:07.00,Default,,0000,0000,0000,,둘째 줄\n';
+
+  it('selects a range with shift and reports the count', async () => {
+    fixture.ass = MULTI;
+    renderEditor();
+    await screen.findByTestId('event-grid');
+
+    pressRow();
+    pressRow(1, {shiftKey: true});
+
+    await waitFor(() =>
+      expect(screen.getByTestId('event-grid-selection-count')).toHaveTextContent('2')
+    );
+  });
+
+  it('deletes every selected row in one undo step', async () => {
+    fixture.ass = MULTI;
+    renderEditor();
+    await screen.findByTestId('event-grid');
+
+    pressRow();
+    pressRow(1, {shiftKey: true});
+    fireEvent.contextMenu(screen.getAllByTestId('event-row')[1]);
+    await userEvent.click(await screen.findByTestId('event-delete'));
+
+    await waitFor(() =>
+      expect(screen.getByTestId('event-grid-empty')).toBeInTheDocument()
+    );
+
+    // 두 줄이 한 스텝으로 사라졌으니 한 번 되돌리면 둘 다 돌아온다.
+    await userEvent.click(screen.getByTestId('subtitle-undo'));
+    await waitFor(() => expect(screen.getAllByTestId('event-row')).toHaveLength(2));
+  });
+
+  it('turns a row into a comment from the context menu', async () => {
+    renderEditor();
+    await screen.findByTestId('event-grid');
+
+    pressRow();
+    fireEvent.contextMenu(screen.getByTestId('event-row'));
+    await userEvent.click(await screen.findByTestId('event-toggle-comment'));
+
+    await waitFor(() =>
+      expect(screen.getByTestId('preview-player')).toHaveAttribute(
+        'data-track',
+        expect.stringContaining('Comment: ')
+      )
+    );
+  });
+
+  it('inserts a cue before the active row', async () => {
+    renderEditor();
+    await screen.findByTestId('event-grid');
+
+    pressRow();
+    fireEvent.contextMenu(screen.getByTestId('event-row'));
+    await userEvent.click(await screen.findByTestId('event-insert-before'));
+
+    await waitFor(() => expect(screen.getAllByTestId('event-row')).toHaveLength(2));
+    // 앞에 끼운 줄은 원래 줄이 시작하는 곳에서 끝난다.
+    expect(cueTimes(0)[1]).toBe('0:00:01.00');
+  });
+});
+
+describe('SubtitleEditor edit box', () => {
+  const MULTI =
+    SOURCE + 'Dialogue: 0,0:00:05.00,0:00:07.00,Default,,0000,0000,0000,,둘째 줄\n';
+
+  it('waits for a selection before offering fields', async () => {
+    renderEditor();
+    await screen.findByTestId('event-grid');
+    expect(screen.getByTestId('cue-edit-empty')).toBeInTheDocument();
+
+    pressRow();
+    expect(await screen.findByTestId('cue-text-editor')).toHaveValue('첫 줄');
+  });
+
+  it('follows the grid selection', async () => {
+    fixture.ass = MULTI;
+    renderEditor();
+    await screen.findByTestId('event-grid');
+
+    pressRow(1);
+    await waitFor(() =>
+      expect(screen.getByTestId('cue-text-editor')).toHaveValue('둘째 줄')
+    );
+  });
+
+  it('writes an edit straight into the preview document', async () => {
+    renderEditor();
+    await screen.findByTestId('event-grid');
+
+    await typeIntoCue('!');
+    await waitFor(() =>
+      expect(screen.getByTestId('preview-player')).toHaveAttribute(
+        'data-track',
+        expect.stringContaining('첫 줄!')
+      )
+    );
+    // 그리드 미리보기도 같은 글자를 보여 준다.
+    expect(screen.getByTestId('cue-text')).toHaveTextContent('첫 줄!');
+  });
+
+  it('moves to the next row on enter', async () => {
+    fixture.ass = MULTI;
+    renderEditor();
+    await screen.findByTestId('event-grid');
+
+    pressRow();
+    const textarea = await screen.findByTestId('cue-text-editor');
+    textarea.focus();
+    await userEvent.keyboard('{Enter}');
+
+    await waitFor(() =>
+      expect(screen.getByTestId('cue-text-editor')).toHaveValue('둘째 줄')
+    );
+  });
+
+  it('adds a row when enter runs off the end', async () => {
+    renderEditor();
+    await screen.findByTestId('event-grid');
+
+    pressRow();
+    const textarea = await screen.findByTestId('cue-text-editor');
+    textarea.focus();
+    await userEvent.keyboard('{Enter}');
+
+    await waitFor(() => expect(screen.getAllByTestId('event-row')).toHaveLength(2));
+    // 새 줄은 마지막 줄이 끝난 자리에서 시작한다.
+    expect(cueTimes(1)[0]).toBe('0:00:03.00');
+  });
+
+  it('applies a tag from the toolbar to the selected text', async () => {
+    renderEditor();
+    await screen.findByTestId('event-grid');
+
+    pressRow();
+    const textarea = (await screen.findByTestId(
+      'cue-text-editor'
+    )) as HTMLTextAreaElement;
+    textarea.setSelectionRange(0, 2);
+    await userEvent.click(screen.getByTestId('cue-tag-b'));
+
+    await waitFor(() =>
+      expect(screen.getByTestId('cue-text-editor')).toHaveValue('{\\b1}첫 {\\b0}줄')
+    );
+  });
+});
+
+describe('SubtitleEditor shift times', () => {
+  const MULTI =
+    SOURCE + 'Dialogue: 0,0:00:05.00,0:00:07.00,Default,,0000,0000,0000,,둘째 줄\n';
+
+  it('opens from the keyboard and moves every row', async () => {
+    fixture.ass = MULTI;
+    renderEditor();
+    await screen.findByTestId('event-grid');
+
+    fireEvent.keyDown(window, {key: 'i', ctrlKey: true});
+    await userEvent.click(await screen.findByTestId('shift-apply'));
+
+    await waitFor(() => expect(cueTimes(0)).toEqual(['0:00:02.00', '0:00:04.00']));
+    expect(cueTimes(1)).toEqual(['0:00:06.00', '0:00:08.00']);
+  });
+
+  it('moves only the selected rows when asked', async () => {
+    fixture.ass = MULTI;
+    renderEditor();
+    await screen.findByTestId('event-grid');
+
+    pressRow(1);
+    fireEvent.keyDown(window, {key: 'i', ctrlKey: true});
+    await userEvent.click(await screen.findByTestId('shift-scope-selected'));
+    await userEvent.click(screen.getByTestId('shift-apply'));
+
+    await waitFor(() => expect(cueTimes(1)).toEqual(['0:00:06.00', '0:00:08.00']));
+    // 고르지 않은 줄은 그대로다.
+    expect(cueTimes(0)).toEqual(['0:00:01.00', '0:00:03.00']);
+  });
+
+  it('undoes a whole shift in one step', async () => {
+    fixture.ass = MULTI;
+    renderEditor();
+    await screen.findByTestId('event-grid');
+
+    fireEvent.keyDown(window, {key: 'i', ctrlKey: true});
+    await userEvent.click(await screen.findByTestId('shift-apply'));
+    await waitFor(() => expect(cueTimes(0)[0]).toBe('0:00:02.00'));
+
+    await userEvent.click(screen.getByTestId('subtitle-undo'));
+    await waitFor(() => expect(cueTimes(0)[0]).toBe('0:00:01.00'));
+    expect(cueTimes(1)[0]).toBe('0:00:05.00');
+  });
+
+  it('applies a bulk style change to the selection', async () => {
+    fixture.ass = MULTI;
+    renderEditor();
+    await screen.findByTestId('event-grid');
+
+    pressRow();
+    pressRow(1, {shiftKey: true});
+    fireEvent.contextMenu(screen.getAllByTestId('event-row')[1]);
+    await userEvent.click(await screen.findByTestId('event-set-layer'));
+    await userEvent.click(await screen.findByTestId('event-set-layer-2'));
+
+    await waitFor(() =>
+      expect(screen.getByTestId('preview-player')).toHaveAttribute(
+        'data-track',
+        expect.stringContaining('Dialogue: 2,')
+      )
+    );
+  });
+});
+
+describe('SubtitleEditor search', () => {
+  const MULTI =
+    SOURCE +
+    'Dialogue: 0,0:00:05.00,0:00:07.00,Default,,0000,0000,0000,,첫 줄이 또 나온다\n' +
+    'Dialogue: 0,0:00:09.00,0:00:11.00,Default,,0000,0000,0000,,다른 줄\n';
+
+  it('counts matches as the query is typed', async () => {
+    fixture.ass = MULTI;
+    renderEditor();
+    await screen.findByTestId('event-grid');
+
+    fireEvent.keyDown(window, {key: 'f', ctrlKey: true});
+    await userEvent.type(await screen.findByTestId('search-query'), '첫 줄');
+
+    await waitFor(() =>
+      expect(screen.getByTestId('search-status')).toHaveTextContent('2')
+    );
+  });
+
+  it('walks the selection through the matches and wraps around', async () => {
+    fixture.ass = MULTI;
+    renderEditor();
+    await screen.findByTestId('event-grid');
+
+    fireEvent.keyDown(window, {key: 'f', ctrlKey: true});
+    await userEvent.type(await screen.findByTestId('search-query'), '첫 줄');
+
+    await userEvent.click(screen.getByTestId('search-next'));
+    await waitFor(() =>
+      expect(screen.getAllByTestId('event-row')[0]).toHaveAttribute('data-selected')
+    );
+
+    await userEvent.click(screen.getByTestId('search-next'));
+    await waitFor(() =>
+      expect(screen.getAllByTestId('event-row')[1]).toHaveAttribute('data-selected')
+    );
+
+    // 끝에서 한 번 더 누르면 처음으로 돌아간다 — 뒤쪽에서 멈추면 앞의 매치를 못 찾는다.
+    await userEvent.click(screen.getByTestId('search-next'));
+    await waitFor(() =>
+      expect(screen.getAllByTestId('event-row')[0]).toHaveAttribute('data-selected')
+    );
+  });
+
+  it('selects every match at once', async () => {
+    fixture.ass = MULTI;
+    renderEditor();
+    await screen.findByTestId('event-grid');
+
+    fireEvent.keyDown(window, {key: 'f', ctrlKey: true});
+    await userEvent.type(await screen.findByTestId('search-query'), '첫 줄');
+    await userEvent.click(screen.getByTestId('search-select-all'));
+
+    await waitFor(() =>
+      expect(screen.getByTestId('event-grid-selection-count')).toHaveTextContent('2')
+    );
+  });
+
+  it('replaces everywhere in one undo step', async () => {
+    fixture.ass = MULTI;
+    renderEditor();
+    await screen.findByTestId('event-grid');
+
+    fireEvent.keyDown(window, {key: 'h', ctrlKey: true});
+    await userEvent.type(await screen.findByTestId('search-query'), '줄');
+    await userEvent.type(screen.getByTestId('search-replacement'), '행');
+    await userEvent.click(screen.getByTestId('search-replace-all'));
+
+    await waitFor(() =>
+      expect(screen.getAllByTestId('cue-text')[0]).toHaveTextContent('첫 행')
+    );
+    expect(screen.getAllByTestId('cue-text')[2]).toHaveTextContent('다른 행');
+
+    // 다이얼로그는 모달이라 뒤쪽 버튼을 누르려면 먼저 닫아야 한다.
+    await userEvent.keyboard('{Escape}');
+    // 세 줄이 한 스텝으로 바뀌었으니 한 번 되돌리면 전부 돌아온다.
+    await userEvent.click(screen.getByTestId('subtitle-undo'));
+    await waitFor(() =>
+      expect(screen.getAllByTestId('cue-text')[0]).toHaveTextContent('첫 줄')
+    );
+    expect(screen.getAllByTestId('cue-text')[2]).toHaveTextContent('다른 줄');
+  });
+
+  it('surfaces a broken pattern rather than searching with it', async () => {
+    renderEditor();
+    await screen.findByTestId('event-grid');
+
+    fireEvent.keyDown(window, {key: 'f', ctrlKey: true});
+    await userEvent.click(await screen.findByTestId('search-use-regex'));
+    await userEvent.type(screen.getByTestId('search-query'), '(');
+
+    await waitFor(() => expect(screen.getByTestId('search-next')).toBeDisabled());
+  });
+});
+
+describe('SubtitleEditor preview stage', () => {
+  it('stands the shape tools vertically beside the video', async () => {
+    renderEditor();
+    await screen.findByTestId('event-grid');
+
+    const tools = screen.getByTestId('shape-tools');
+    expect(tools).toHaveAttribute('aria-orientation', 'vertical');
+    // 도구는 무대 바깥(왼쪽)에 있어야 미리보기를 가리지도 밀지도 않는다.
+    expect(screen.getByTestId('video-stage')).not.toContainElement(tools);
+  });
+
+  it('keeps the preview box the same size when a tool is armed', async () => {
+    renderEditor();
+    await screen.findByTestId('event-grid');
+
+    const before = screen.getByTestId('video-stage-box').getAttribute('style');
+    await userEvent.click(screen.getByTestId('shape-tool-rectangle'));
+
+    // 힌트가 떠도 상자는 그대로다 — 예전에는 이 줄이 미리보기를 밀어냈다.
+    expect(await screen.findByTestId('shape-hint')).toBeInTheDocument();
+    expect(screen.getByTestId('video-stage-box').getAttribute('style')).toBe(before);
+  });
+
+  it('puts the player and the shape canvas in the same box', async () => {
+    renderEditor();
+    await screen.findByTestId('event-grid');
+
+    const box = screen.getByTestId('video-stage-box');
+    expect(box).toContainElement(screen.getByTestId('preview-player'));
+    expect(box).toContainElement(screen.getByTestId('shape-canvas'));
+  });
+
+  it('takes the document ratio until the video reports its own', async () => {
+    renderEditor();
+    await screen.findByTestId('event-grid');
+
+    // 이 트랙에는 PlayRes 가 없어 ASS 관례상 384x288(4:3)로 읽힌다.
+    expect(
+      parseFloat(screen.getByTestId('video-stage-box').style.aspectRatio)
+    ).toBeCloseTo(384 / 288);
+  });
+});
+
+describe('SubtitleEditor with an empty track', () => {
+  const EMPTY = `[Script Info]
+Title: New subtitle
+ScriptType: v4.00+
+PlayResX: 1920
+PlayResY: 1080
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Arial,48,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,1,2,20,20,40,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+`;
+
+  it('opens a track that has no cues at all', async () => {
+    fixture.ass = EMPTY;
+    renderEditor();
+
+    // 빈 자막(`createEmptyAssText`)으로 새로 쓰는 경로다. 빈 상태에서도 편집기가 선다.
+    expect(await screen.findByTestId('event-grid-empty')).toBeInTheDocument();
+    expect(screen.getByTestId('timeline-empty')).toBeInTheDocument();
+    expect(screen.getByTestId('subtitle-save')).toBeDisabled();
+  });
+
+  it('writes the first cue from the empty state', async () => {
+    fixture.ass = EMPTY;
+    renderEditor();
+    await screen.findByTestId('event-grid-empty');
+
+    await userEvent.click(screen.getByTestId('cue-add'));
+    await waitFor(() => expect(screen.getAllByTestId('event-row')).toHaveLength(1));
+
+    await userEvent.type(screen.getByTestId('cue-text-editor'), '첫 자막');
+    await userEvent.click(await screen.findByTestId('subtitle-save'));
+
+    await waitFor(() => expect(onSave).toHaveBeenCalled());
+    expect(onSave.mock.calls[0][0].ass).toContain('첫 자막');
+  });
+
+  it('keeps the styles the empty document was created with', async () => {
+    fixture.ass = EMPTY;
+    renderEditor();
+    await screen.findByTestId('event-grid-empty');
+
+    await userEvent.click(screen.getByTestId('open-styles'));
+    expect(await screen.findByTestId('style-name')).toHaveValue('Default');
+  });
+});
+
+describe('SubtitleEditor dialogs', () => {
+  it('keeps the styles and source editors out of the way until asked', async () => {
+    renderEditor();
+    await screen.findByTestId('event-grid');
+
+    // 탭이 하단 그리드에 자리를 내주고 사라졌다 — 둘 다 다이얼로그다.
+    expect(screen.queryByTestId('subtitle-editor-tabs')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('styles-dialog')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('raw-dialog')).not.toBeInTheDocument();
+  });
+
+  it('opens the style manager from the header', async () => {
+    renderEditor();
+    await screen.findByTestId('event-grid');
+
+    await userEvent.click(screen.getByTestId('open-styles'));
+    expect(await screen.findByTestId('styles-dialog')).toBeInTheDocument();
+    expect(screen.getByTestId('style-name')).toHaveValue('Default');
+  });
+
+  it('opens the source editor from the header', async () => {
+    renderEditor();
+    await screen.findByTestId('event-grid');
+
+    await userEvent.click(screen.getByTestId('open-raw'));
+    expect(await screen.findByTestId('raw-dialog')).toBeInTheDocument();
+  });
+
+  it('feeds a style change straight into the preview', async () => {
+    renderEditor();
+    await screen.findByTestId('event-grid');
+
+    await userEvent.click(screen.getByTestId('open-styles'));
+    const font = await screen.findByTestId('style-font');
+    await userEvent.clear(font);
+    await userEvent.type(font, 'Noto Sans');
+
+    await waitFor(() =>
+      expect(screen.getByTestId('preview-player')).toHaveAttribute(
+        'data-track',
+        expect.stringContaining('Noto Sans')
+      )
+    );
+  });
+});
+
+describe('SubtitleEditor shortcuts', () => {
+  it('lists the shortcuts in a help popover', async () => {
+    renderEditor();
+    await screen.findByTestId('event-grid');
+
+    await userEvent.click(screen.getByTestId('subtitle-shortcuts'));
+    expect(await screen.findByText('Ctrl/Cmd + S')).toBeInTheDocument();
+    expect(screen.getByText('[ / ]')).toBeInTheDocument();
+  });
+
+  it('stamps the playhead into the selected cue with [ and ]', async () => {
+    renderEditor();
+    await screen.findByTestId('event-grid');
+
+    // 큐를 고른 다음 목록 밖으로 포커스를 옮겨야 단축키가 잡힌다.
+    pressRow();
+    fireEvent.keyDown(document.body, {key: ']'});
+
+    await waitFor(() => expect(cueTimes()[1]).toBe('0:00:00.00'));
+  });
+
+  it('ignores the stamp keys while typing in a field', async () => {
+    renderEditor();
+    await screen.findByTestId('event-grid');
+
+    pressRow();
+    fireEvent.keyDown(screen.getByTestId('cue-text-editor'), {key: ']'});
+
+    expect(cueTimes()[1]).toBe('0:00:03.00');
+  });
+});
+
+describe('SubtitleEditor shapes', () => {
+  const SIDECAR = {
+    version: 1,
+    tracks: [
+      {
+        id: 'shape_1_rectangle',
+        kind: 'rectangle',
+        name: 'highlight',
+        color: '#ff3b30',
+        opacity: 1,
+        strokeWidth: 4,
+        stepMs: 500,
+        layer: 0,
+        keyframes: [
+          {
+            time: 0,
+            points: [
+              {x: 0, y: 0},
+              {x: 100, y: 100},
+            ],
+          },
+          {
+            time: 2,
+            points: [
+              {x: 200, y: 0},
+              {x: 300, y: 100},
+            ],
+          },
+        ],
+      },
+    ],
+  };
+
+  it('starts with no shapes when the sidecar is absent', async () => {
+    renderEditor();
+    await screen.findByTestId('event-grid');
+    expect(screen.getByTestId('shape-empty')).toBeInTheDocument();
+  });
+
+  it('loads shape tracks from the sidecar', async () => {
+    fixture.shapes = fromSidecar(SIDECAR);
+    renderEditor();
+    await screen.findByTestId('event-grid');
+    expect(await screen.findByTestId('shape-track')).toHaveTextContent('highlight');
+  });
+
+  it('keeps baked drawing lines out of the cue list and timeline', async () => {
+    fixture.shapes = fromSidecar(SIDECAR);
+    renderEditor();
+    await screen.findByTestId('shape-track');
+
+    // 도형 한 개가 여러 Dialogue 줄로 구워지지만, 편집 목록에는 사람이 쓴 큐만 남는다.
+    expect(screen.getAllByTestId('event-row')).toHaveLength(1);
+    expect(screen.getAllByTestId('timeline-cue')).toHaveLength(1);
+  });
+
+  it('bakes the shape into the document handed to the preview', async () => {
+    fixture.shapes = fromSidecar(SIDECAR);
+    renderEditor();
+    await screen.findByTestId('shape-track');
+
+    await waitFor(() =>
+      expect(screen.getByTestId('preview-player')).toHaveAttribute(
+        'data-track',
+        expect.stringContaining('cvp-shape:shape_1_rectangle')
+      )
+    );
+    expect(screen.getByTestId('preview-player').getAttribute('data-track')).toContain(
+      '\\p1'
+    );
+  });
+
+  it('saves the body and the sidecar together', async () => {
+    fixture.shapes = fromSidecar(SIDECAR);
+    renderEditor();
+    await screen.findByTestId('shape-track');
+
+    await typeIntoCue('!');
+    await userEvent.click(await screen.findByTestId('subtitle-save'));
+
+    await waitFor(() => expect(onSave).toHaveBeenCalled());
+    const [{ass, shapes}] = onSave.mock.calls[0];
+    expect(ass).toContain('첫 줄!');
+    expect(toSidecar(shapes)).toMatchObject({
+      version: 1,
+      tracks: [{name: 'highlight'}],
+    });
+  });
+
+  it('clears the sidecar when the last shape is deleted', async () => {
+    fixture.shapes = fromSidecar(SIDECAR);
+    renderEditor();
+
+    await userEvent.click(await screen.findByTestId('shape-track'));
+    await userEvent.click(screen.getByTestId('shape-delete-track'));
+    await userEvent.click(await screen.findByTestId('subtitle-save'));
+
+    await waitFor(() => expect(onSave).toHaveBeenCalled());
+    // 빈 트랙 목록은 사이드카가 없다는 뜻이다(host 가 지운다).
+    expect(toSidecar(onSave.mock.calls[0][0].shapes)).toBeNull();
+  });
+});
+
+describe('SubtitleEditor host contract', () => {
+  const OTHER = SOURCE.replace('첫 줄', '다른 문서');
+
+  it('reloads when the document key changes', async () => {
+    const view = renderEditor();
+    await typeIntoCue('!');
+    await waitFor(() =>
+      expect(screen.getByTestId('cue-text')).toHaveTextContent('첫 줄!')
+    );
+
+    view.rerender(
+      <SubtitleEditor {...editorProps({documentKey: 's2', initialAss: OTHER})} />
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId('cue-text')).toHaveTextContent('다른 문서')
+    );
+    // 새 문서를 연 것은 바뀜이 아니고 되돌릴 기록도 없다.
+    expect(screen.queryByTestId('subtitle-save')).toBeDisabled();
+    await userEvent.click(screen.getByTestId('subtitle-undo'));
+    expect(screen.getByTestId('cue-text')).toHaveTextContent('다른 문서');
+  });
+
+  it('keeps edits when the host passes new text for the same document', async () => {
+    const view = renderEditor();
+    await typeIntoCue('!');
+    await waitFor(() =>
+      expect(screen.getByTestId('cue-text')).toHaveTextContent('첫 줄!')
+    );
+
+    view.rerender(<SubtitleEditor {...editorProps({initialAss: OTHER})} />);
+    expect(screen.getByTestId('cue-text')).toHaveTextContent('첫 줄!');
+  });
+
+  it('reports the dirty state to the host and clears it on save', async () => {
+    renderEditor();
+    await screen.findByTestId('event-grid');
+    expect(onDirtyChange).toHaveBeenLastCalledWith(false);
+
+    await typeIntoCue('!');
+    await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(true));
+
+    await userEvent.click(screen.getByTestId('subtitle-save'));
+    await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(false));
+    expect(screen.getByTestId('subtitle-status')).toHaveTextContent('Saved');
+  });
+
+  it('saves from the keyboard', async () => {
+    renderEditor();
+    await typeIntoCue('!');
+
+    fireEvent.keyDown(window, {key: 's', ctrlKey: true});
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+  });
+
+  it('has no save button or save shortcut without onSave', async () => {
+    renderEditor({onSave: undefined});
+    await typeIntoCue('!');
+
+    expect(screen.queryByTestId('subtitle-save')).toBeNull();
+    // 가로채지 않은 Ctrl+S 는 브라우저 · host 의 몫으로 남는다.
+    expect(fireEvent.keyDown(window, {key: 's', ctrlKey: true})).toBe(true);
+    expect(screen.getByTestId('subtitle-status')).toHaveTextContent('unsaved');
+  });
+
+  it('does not save from the keyboard when read-only', async () => {
+    renderEditor({readOnly: true});
+    await typeIntoCue('!');
+
+    fireEvent.keyDown(window, {key: 's', ctrlKey: true});
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it('leaves room on the timeline to drag a cue later without a video', async () => {
+    renderEditor({video: null});
+    await screen.findByTestId('event-grid');
+    const block = screen.getByTestId('timeline-cue');
+
+    // 20px = 1초(기본 확대). 마지막 큐의 끝(3초)을 넘어 10초 뒤로 끈다.
+    fireEvent.pointerDown(block, {clientX: 40, pointerId: 1});
+    fireEvent.pointerMove(block, {clientX: 240, pointerId: 1});
+    fireEvent.pointerUp(block, {clientX: 240, pointerId: 1});
+
+    await waitFor(() => expect(cueTimes()).toEqual(['0:00:11.00', '0:00:13.00']));
+  });
+
+  it('draws an empty stage without a video', async () => {
+    renderEditor({video: null});
+    await screen.findByTestId('event-grid');
+
+    expect(screen.queryByTestId('preview-player')).toBeNull();
+    expect(screen.getByTestId('video-stage-box')).toContainElement(
+      screen.getByTestId('shape-canvas')
+    );
+  });
+
+  it('puts the host header content around the toolbar', async () => {
+    renderEditor({
+      headerStart: <span data-testid="host-title">clip.mp4</span>,
+      headerEnd: <button type="button">Export</button>,
+    });
+    const header = await screen.findByTestId('subtitle-editor-header');
+    expect(header).toContainElement(screen.getByTestId('host-title'));
+    expect(header).toContainElement(screen.getByRole('button', {name: 'Export'}));
+  });
+});

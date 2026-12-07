@@ -4,11 +4,18 @@ import i18n from 'i18next';
 import {initReactI18next} from 'react-i18next';
 import {afterEach} from 'vitest';
 
+import {subtitleI18n} from '@/i18n/resources';
+
 // 라이브러리 시험의 준비. 브라우저 대역은 뼈대(cvp-labeling-timeseries)의 src/test/setup.ts 와 같다.
 
-// 문구 묶음(`subtitleI18n`)은 등록하지 않는다. 시험은 `t` 가 돌려주는 키로 요소를 찾는다.
+// 편집기의 문구 묶음을 한국어로 등록한다. 옮겨 온 videos 의 시험이 한국어 문구로 요소를 찾는다.
 void i18n.use(initReactI18next).init({
-  resources: {},
+  resources: {
+    ko: {[subtitleI18n.ns]: subtitleI18n.resources.ko},
+    en: {[subtitleI18n.ns]: subtitleI18n.resources.en},
+  },
+  ns: [subtitleI18n.ns],
+  defaultNS: subtitleI18n.ns,
   lng: 'ko',
   fallbackLng: false,
   interpolation: {escapeValue: false},

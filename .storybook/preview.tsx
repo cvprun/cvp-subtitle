@@ -3,11 +3,18 @@ import {initReactI18next} from 'react-i18next';
 
 import type {Preview} from '@storybook/react-vite';
 
+import {subtitleI18n} from '@cvprun/subtitle';
+
 import '@cvprun/subtitle/style.css';
 
-// 편집기의 문구 묶음은 Phase 4 에서 등록한다(docs/guides/api.md "문구").
+// 편집기의 문구 묶음을 등록한다(docs/guides/api.md "문구"). host 도 같은 방법으로 등록한다.
 void i18n.use(initReactI18next).init({
-  resources: {},
+  resources: {
+    ko: {[subtitleI18n.ns]: subtitleI18n.resources.ko},
+    en: {[subtitleI18n.ns]: subtitleI18n.resources.en},
+  },
+  ns: [subtitleI18n.ns],
+  defaultNS: subtitleI18n.ns,
   lng: 'ko',
   fallbackLng: 'en',
   supportedLngs: ['ko', 'en'],

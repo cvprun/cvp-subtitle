@@ -1,6 +1,25 @@
-/** 자막 편집기의 공개 진입점(docs/guides/api.md). 문서 모델 · 변환 · 굽기(`core`)도 다시 내보낸다. */
 export * from '@/core';
 export {
   default as SubtitleOverlay,
   type SubtitleOverlayProps,
 } from '@/components/SubtitleOverlay';
+export {
+  default as PreviewPlayer,
+  type PreviewPlayerProps,
+  type SubtitleEditorVideo,
+} from '@/components/PreviewPlayer';
+export {
+  default as SubtitleEditor,
+  type SubtitleEditorProps,
+  type SubtitleEditorSavePayload,
+} from '@/SubtitleEditor';
+export {
+  useSubtitleEditor,
+  currentAssText,
+  currentShapesText,
+  isDirty,
+  type SubtitleEditorState,
+} from '@/store/subtitle-editor';
+export {subtitleI18n} from '@/i18n/resources';
+export {I18N_NS as SUBTITLE_I18N_NS} from '@/i18n/useSubtitleI18n';
+export type {ColorScheme} from '@/hooks/useColorScheme';

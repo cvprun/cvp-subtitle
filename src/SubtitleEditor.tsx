@@ -1,0 +1,993 @@
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+
+import {FileCode, Keyboard, Palette, Redo2, Save, Undo2} from 'lucide-react';
+
+import CueEditBox from '@/components/CueEditBox';
+import EventGrid from '@/components/EventGrid';
+import PreviewPlayer, {type SubtitleEditorVideo} from '@/components/PreviewPlayer';
+import RawTextEditor from '@/components/RawTextEditor';
+import SearchDialog, {type SearchMode} from '@/components/SearchDialog';
+import ShapeCanvas from '@/components/ShapeCanvas';
+import ShapePanel from '@/components/ShapePanel';
+import ShapeTools from '@/components/ShapeTools';
+import ShiftTimesDialog from '@/components/ShiftTimesDialog';
+import StyleEditor from '@/components/StyleEditor';
+import SubtitleTimeline from '@/components/SubtitleTimeline';
+import VideoStage from '@/components/VideoStage';
+import type {ColorScheme} from '@/hooks/useColorScheme';
+import {useSubtitleI18n} from '@/i18n/useSubtitleI18n';
+import {isBakedCue} from '@/lib/bake';
+import {playResolution} from '@/lib/document';
+import {errorMessage} from '@/lib/errors';
+import {
+  findMatches,
+  isSearchError,
+  nextMatch,
+  replaceAll,
+  type SearchOptions,
+} from '@/lib/search';
+import {
+  createShapeTrack,
+  interpolateShape,
+  type ShapeKind,
+  type ShapeTrack,
+} from '@/lib/shapes';
+import {DEFAULT_ASPECT, videoAspect} from '@/lib/stage';
+import {
+  activeCue as selectActiveCue,
+  currentAssText,
+  currentShapesText,
+  isDirty as selectIsDirty,
+  useSubtitleEditor,
+} from '@/store/subtitle-editor';
+import {Button} from '@/ui/button';
+import {cn} from '@/ui/cn';
+import {Dialog, DialogContent, DialogHeader, DialogTitle} from '@/ui/dialog';
+import Hint from '@/ui/Hint';
+import {Popover, PopoverContent, PopoverTrigger} from '@/ui/popover';
+
+export type {SubtitleEditorVideo} from '@/components/PreviewPlayer';
+
+/** 저장할 때 host 에 넘기는 것. */
+export interface SubtitleEditorSavePayload {
+  /** 도형이 구워진 ASS 전문. 어느 플레이어에서나 그대로 보인다. */
+  ass: string;
+  /** 도형 트랙(편집 가능한 원본). 사이드카로 따로 두면 다시 열어 이어서 고친다(`toSidecar`). */
+  shapes: ShapeTrack[];
+}
+
+export interface SubtitleEditorProps {
+  /** 문서를 가리키는 키. 바뀌면 처음 값을 다시 읽고 되돌리기 기록을 비운다. */
+  documentKey: string;
+  /** 동영상. 없으면 무대는 문서 좌표계 비의 빈 상자다. */
+  video?: SubtitleEditorVideo | null;
+  /** 처음 자막(ASS 전문). SRT · WebVTT 는 host 가 `core` 의 변환기(`convertToAss`)로 바꿔 넘긴다. */
+  initialAss: string;
+  /** 처음 도형 트랙(사이드카에서 읽은 것, `fromSidecar`). 없으면 빈 목록. */
+  initialShapes?: readonly ShapeTrack[];
+  /** 저장 단추와 저장 단축키를 숨기고 "읽기 전용" 을 표시한다. 화면 안의 편집은 막지 않는다. */
+  readOnly?: boolean;
+  /** 저장. 없으면 저장 단추를 그리지 않는다. 성공하면 편집기가 바뀜 표시를 지운다. */
+  onSave?(payload: SubtitleEditorSavePayload): Promise<void>;
+  /** 바뀜 상태가 바뀔 때(처음 값 포함). 떠나기 확인 등 host 의 일에 쓴다. */
+  onDirtyChange?(dirty: boolean): void;
+  /** 한글 폴백 글꼴의 주소(`@cvprun/subtitle/fonts/cvp-subtitle-kr.woff2` 등). */
+  fallbackFontUrl?: string;
+  /** 원문 편집기의 밝기. 없으면 `<html>` 의 `dark` · `light` 클래스와 OS 설정을 따른다. */
+  colorScheme?: ColorScheme;
+  /** 머리 막대의 왼쪽(제목 · 빵부스러기 등). */
+  headerStart?: ReactNode;
+  /** 머리 막대의 오른쪽 끝(돌아가기 · 내보내기 등). */
+  headerEnd?: ReactNode;
+  className?: string;
+}
+
+/** 영상 길이를 모를 때(동영상 없음 · 메타데이터 전) 타임라인을 마지막 큐 뒤로 더 그리는 길이(초). 큐를 뒤로 끌 자리다. */
+const UNKNOWN_DURATION_TAIL_SECONDS = 30;
+
+/** 미리보기를 다시 그리기 전 기다리는 시간. 타건마다 재렌더하면 입력이 끊긴다. */
+const PREVIEW_DEBOUNCE_MS = 300;
+
+/** 영상 길이(초). 아직 모르거나 끝이 없으면 0 이다(타임라인은 큐의 끝까지 그린다). */
+function readDuration(el: HTMLVideoElement | null): number {
+  return el && Number.isFinite(el.duration) ? el.duration : 0;
+}
+
+function useDebounced<T>(value: T, delayMs: number): T {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebounced(value), delayMs);
+    return () => window.clearTimeout(timer);
+  }, [value, delayMs]);
+  return debounced;
+}
+
+/**
+ * ASS 자막 편집기(docs/guides/api.md). 미리보기(동영상 + 자막 + 도형) · 타임라인 · 큐 편집 · 큐 목록과 스타일 ·
+ * 원문 · 찾기 · 시간 이동 대화상자를 한 화면에 둔다. 서버를 모른다: 처음 자막과 도형은 prop 으로 받고 저장은
+ * `onSave` 로 돌려준다.
+ *
+ * 상태는 모듈 수준의 스토어(`useSubtitleEditor`) 하나에 있다. 한 페이지에 편집기를 하나만 그린다.
+ */
+export default function SubtitleEditor({
+  documentKey,
+  video = null,
+  initialAss,
+  initialShapes,
+  readOnly = false,
+  onSave,
+  onDirtyChange,
+  fallbackFontUrl,
+  colorScheme,
+  headerStart,
+  headerEnd,
+  className,
+}: SubtitleEditorProps) {
+  const {t} = useSubtitleI18n();
+  const canSave = !readOnly && onSave !== undefined;
+
+  const doc = useSubtitleEditor(state => state.doc);
+  const selectedCueIds = useSubtitleEditor(state => state.selectedCueIds);
+  const activeCueId = useSubtitleEditor(state => state.activeCueId);
+  const load = useSubtitleEditor(state => state.load);
+  const reset = useSubtitleEditor(state => state.reset);
+  const addCue = useSubtitleEditor(state => state.addCue);
+  const duplicateCue = useSubtitleEditor(state => state.duplicateCue);
+  const insertCueRelative = useSubtitleEditor(state => state.insertCueRelative);
+  const removeCues = useSubtitleEditor(state => state.removeCues);
+  const updateCue = useSubtitleEditor(state => state.updateCue);
+  const setCueKind = useSubtitleEditor(state => state.setCueKind);
+  const shiftCues = useSubtitleEditor(state => state.shiftCues);
+  const bulkPatchCues = useSubtitleEditor(state => state.bulkPatchCues);
+  const setCueSelection = useSubtitleEditor(state => state.setCueSelection);
+  const applyCuePatches = useSubtitleEditor(state => state.applyCuePatches);
+  const selectCue = useSubtitleEditor(state => state.selectCue);
+  const toggleCueSelection = useSubtitleEditor(state => state.toggleCueSelection);
+  const extendCueSelection = useSubtitleEditor(state => state.extendCueSelection);
+  const upsertStyle = useSubtitleEditor(state => state.upsertStyle);
+  const removeStyle = useSubtitleEditor(state => state.removeStyle);
+  const replaceDocument = useSubtitleEditor(state => state.replaceDocument);
+  const shapeTracks = useSubtitleEditor(state => state.shapeTracks);
+  const selectedShapeId = useSubtitleEditor(state => state.selectedShapeId);
+  const addShapeTrack = useSubtitleEditor(state => state.addShapeTrack);
+  const updateShapeTrack = useSubtitleEditor(state => state.updateShapeTrack);
+  const removeShapeTrack = useSubtitleEditor(state => state.removeShapeTrack);
+  const selectShape = useSubtitleEditor(state => state.selectShape);
+  const putShapeKeyframe = useSubtitleEditor(state => state.putShapeKeyframe);
+  const removeShapeKeyframe = useSubtitleEditor(state => state.removeShapeKeyframe);
+  const markSaved = useSubtitleEditor(state => state.markSaved);
+
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [savedAt, setSavedAt] = useState<number | null>(null);
+  const [videoEl, setVideoEl] = useState<HTMLVideoElement | null>(null);
+  // 탐색은 요소를 직접 고친다 — 상태 값은 고치지 않는 것이라 ref 거울을 둔다.
+  const videoElRef = useRef<HTMLVideoElement | null>(null);
+  useEffect(() => {
+    videoElRef.current = videoEl;
+  }, [videoEl]);
+  const [aspect, setAspect] = useState<number | null>(null);
+  const [duration, setDuration] = useState(0);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [tool, setTool] = useState<ShapeKind | null>(null);
+  const [shiftOpen, setShiftOpen] = useState(false);
+  const [searchMode, setSearchMode] = useState<SearchMode | null>(null);
+  const [stylesOpen, setStylesOpen] = useState(false);
+  const [rawOpen, setRawOpen] = useState(false);
+  const [searchOptions, setSearchOptions] = useState<SearchOptions>({query: ''});
+
+  const assText = doc ? currentAssText({...useSubtitleEditor.getState(), doc}) : '';
+  const previewText = useDebounced(assText, PREVIEW_DEBOUNCE_MS);
+  const dirty = useSubtitleEditor(selectIsDirty);
+  const editedCue = useSubtitleEditor(selectActiveCue);
+  // 베이킹 산출물은 도형 트랙에서 파생된 것이라 큐 목록·타임라인에서 감춘다.
+  const authoredCues = useMemo(
+    () => (doc ? doc.cues.filter(cue => !isBakedCue(cue)) : []),
+    [doc]
+  );
+  const timelineDuration =
+    duration > 0
+      ? duration
+      : Math.max(0, ...authoredCues.map(cue => cue.end)) +
+        UNKNOWN_DURATION_TAIL_SECONDS;
+  const playRes = useMemo(
+    () => (doc ? playResolution(doc) : {width: 1920, height: 1080}),
+    [doc]
+  );
+
+  // ── 문서 읽기 ───────────────────────────────────────────────────────────────
+  // 처음 값은 documentKey 가 바뀔 때만 다시 읽는다(편집 중에 host 가 같은 문서의 새 글자를 넘겨도 덮지 않는다).
+  // 그리기 전에 읽어야 앞 문서가 한 번 그려지지 않는다(layout effect).
+  const initialRef = useRef({initialAss, initialShapes});
+  useLayoutEffect(() => {
+    initialRef.current = {initialAss, initialShapes};
+  }, [initialAss, initialShapes]);
+  useLayoutEffect(() => {
+    const {initialAss: text, initialShapes: shapes} = initialRef.current;
+    // 사이드카가 있으면 문서 안의 구운 줄을 걷어 내고 사이드카의 트랙으로 다시 굽는다(스토어의 load). 파서
+    // (ass-compiler)는 망가진 글자에도 던지지 않고 읽을 수 있는 만큼 읽는다.
+    load(text, [...(shapes ?? [])]);
+  }, [documentKey, load]);
+
+  // 편집기를 내리면 편집 내용을 남겨 두지 않는다.
+  useEffect(() => () => reset(), [reset]);
+
+  // 바뀜 상태를 host 에 알린다.
+  const onDirtyChangeRef = useRef(onDirtyChange);
+  useEffect(() => {
+    onDirtyChangeRef.current = onDirtyChange;
+  }, [onDirtyChange]);
+  useEffect(() => {
+    onDirtyChangeRef.current?.(dirty);
+  }, [dirty]);
+
+  // ── 재생 위치 구독 ──────────────────────────────────────────────────────────
+  useEffect(() => {
+    if (!videoEl) return;
+    const onTime = () => setCurrentTime(videoEl.currentTime);
+    videoEl.addEventListener('timeupdate', onTime);
+    videoEl.addEventListener('seeked', onTime);
+    return () => {
+      videoEl.removeEventListener('timeupdate', onTime);
+      videoEl.removeEventListener('seeked', onTime);
+    };
+  }, [videoEl]);
+
+  // 상자 비율은 실제 영상 비율을 따른다 — 문서 좌표계(PlayRes)만 믿으면 4:3
+  // 영상이 16:9 상자 안에서 레터박스로 잘려 보인다. 메타데이터가 오기 전에는
+  // 문서 비율이 가장 나은 짐작이다.
+  const stageAspect =
+    (video ? aspect : null) ??
+    (playRes.height > 0 ? playRes.width / playRes.height : DEFAULT_ASPECT);
+
+  // 이펙트가 아니라 콜백 ref 에서 읽는다 — 엘리먼트를 건네받는 그 순간이
+  // 메타데이터가 이미 와 있을 수도 있는 유일한 지점이다.
+  const handleVideoElement = useCallback((el: HTMLVideoElement | null) => {
+    setVideoEl(el);
+    setAspect(videoAspect(el));
+    setDuration(readDuration(el));
+  }, []);
+
+  // 메타데이터는 나중에 올 수도 있다. 크기가 바뀌면(회전·트랙 교체) 다시 읽는다.
+  useEffect(() => {
+    if (!videoEl) return;
+    const read = () => {
+      setAspect(videoAspect(videoEl));
+      setDuration(readDuration(videoEl));
+    };
+    videoEl.addEventListener('loadedmetadata', read);
+    videoEl.addEventListener('durationchange', read);
+    videoEl.addEventListener('resize', read);
+    return () => {
+      videoEl.removeEventListener('loadedmetadata', read);
+      videoEl.removeEventListener('durationchange', read);
+      videoEl.removeEventListener('resize', read);
+    };
+  }, [videoEl]);
+
+  // 동영상이 없어도 재생 위치(타임라인의 바늘)는 옮긴다. 새 큐가 그 시각에 생긴다.
+  const seek = useCallback((seconds: number) => {
+    const el = videoElRef.current;
+    if (el) el.currentTime = seconds;
+    setCurrentTime(seconds);
+  }, []);
+
+  // Enter 는 다음 줄로 넘어가고, 마지막 줄이면 새 줄을 만든다 — 받아쓰기를
+  // 하는 동안 마우스로 돌아가지 않아도 되게 하는 것이 이 편집기의 요점이다.
+  const commitAndAdvance = useCallback(() => {
+    const cues = authoredCues;
+    const index = cues.findIndex(cue => cue.id === activeCueId);
+    const next = cues[index + 1];
+    if (next) {
+      selectCue(next.id);
+      seek(next.start);
+      return;
+    }
+    const last = cues[cues.length - 1];
+    const start = last ? last.end : currentTime;
+    addCue({start, end: start + 2});
+  }, [authoredCues, activeCueId, selectCue, seek, addCue, currentTime]);
+
+  // ── 찾기·바꾸기 ────────────────────────────────────────────────────────────
+  // 매치는 조건이나 문서가 바뀔 때만 다시 센다. 다이얼로그는 결과만 받아 그린다.
+  const searchResult = useMemo(
+    () => findMatches(authoredCues, searchOptions),
+    [authoredCues, searchOptions]
+  );
+  const searchError = isSearchError(searchResult) ? searchResult.message : null;
+  const searchMatches = useMemo(
+    () => (isSearchError(searchResult) ? [] : searchResult.matches),
+    [searchResult]
+  );
+
+  const findNext = useCallback(
+    (backwards: boolean) => {
+      const current = authoredCues.findIndex(cue => cue.id === activeCueId);
+      const match = nextMatch(searchMatches, current, backwards);
+      if (!match) return;
+      selectCue(match.cueId);
+      seek(authoredCues[match.index].start);
+    },
+    [authoredCues, activeCueId, searchMatches, selectCue, seek]
+  );
+
+  const replaceInActive = useCallback(
+    (replacement: string) => {
+      const match = searchMatches.find(item => item.cueId === activeCueId);
+      // 활성 줄이 안 맞으면 먼저 그 줄로 옮긴다 — 엉뚱한 줄을 고치지 않는다.
+      if (!match) {
+        findNext(false);
+        return;
+      }
+      const result = replaceAll(
+        authoredCues.filter(cue => cue.id === match.cueId),
+        searchOptions,
+        replacement
+      );
+      if (isSearchError(result)) return;
+      for (const patch of result.patches) {
+        updateCue(patch.cueId, {[patch.field]: patch.value});
+      }
+      findNext(false);
+    },
+    [searchMatches, activeCueId, authoredCues, searchOptions, updateCue, findNext]
+  );
+
+  const replaceEverywhere = useCallback(
+    (replacement: string) => {
+      const result = replaceAll(authoredCues, searchOptions, replacement);
+      if (isSearchError(result) || result.patches.length === 0) return;
+      // 한 스텝으로 남기려면 문서를 한 번만 갈아야 한다.
+      applyCuePatches(
+        result.patches.map(patch => ({
+          id: patch.cueId,
+          patch: {[patch.field]: patch.value},
+        }))
+      );
+    },
+    [authoredCues, searchOptions, applyCuePatches]
+  );
+
+  // 클릭 조합을 선택 액션으로. 범위·토글 계산은 스토어가 문서 순서를 알고 있어야
+  // 하므로 전부 스토어에 맡긴다.
+  const handleSelectCue = useCallback(
+    (id: string, mode: 'replace' | 'toggle' | 'extend') => {
+      if (mode === 'toggle') toggleCueSelection(id);
+      else if (mode === 'extend') extendCueSelection(id);
+      else selectCue(id);
+    },
+    [selectCue, toggleCueSelection, extendCueSelection]
+  );
+
+  // ── 저장 ────────────────────────────────────────────────────────────────────
+  const onSaveRef = useRef(onSave);
+  useEffect(() => {
+    onSaveRef.current = onSave;
+  }, [onSave]);
+  const save = useCallback(async () => {
+    const handler = onSaveRef.current;
+    if (readOnly || !handler || !useSubtitleEditor.getState().doc) return;
+    setSaving(true);
+    setError(null);
+    const state = useSubtitleEditor.getState();
+    const text = currentAssText(state);
+    const shapes = currentShapesText(state);
+    try {
+      await handler({ass: text, shapes: state.shapeTracks});
+      markSaved(text, shapes);
+      setSavedAt(Date.now());
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  }, [readOnly, markSaved]);
+
+  // Ctrl/Cmd+S 저장, Ctrl/Cmd+Z / Shift+Z 되돌리기, [ / ] 로 선택 큐 시각 찍기.
+  const saveRef = useRef({save, canSave});
+  useEffect(() => {
+    saveRef.current = {save, canSave};
+  }, [save, canSave]);
+  const stampRef = useRef({currentTime, activeCueId, updateCue, doc});
+  useEffect(() => {
+    stampRef.current = {currentTime, activeCueId, updateCue, doc};
+  }, [currentTime, activeCueId, updateCue, doc]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey) {
+        const key = e.key.toLowerCase();
+        if (key === 's') {
+          // 저장할 수 없으면 브라우저 · host 의 처리에 맡긴다.
+          if (!saveRef.current.canSave) return;
+          e.preventDefault();
+          void saveRef.current.save();
+        } else if (key === 'f' || key === 'h') {
+          e.preventDefault();
+          setSearchMode(key === 'f' ? 'find' : 'replace');
+        } else if (key === 'i') {
+          // Aegisub 의 Shift Times 단축키.
+          e.preventDefault();
+          setShiftOpen(true);
+        } else if (key === 'z') {
+          e.preventDefault();
+          const temporal = useSubtitleEditor.temporal.getState();
+          if (e.shiftKey) temporal.redo();
+          else temporal.undo();
+        }
+        return;
+      }
+
+      if (e.key !== '[' && e.key !== ']') return;
+      // 글자를 입력하는 중이면 단축키로 가로채지 않는다.
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+      const {
+        currentTime: at,
+        activeCueId: id,
+        updateCue: update,
+        doc: model,
+      } = stampRef.current;
+      const cue = model?.cues.find(item => item.id === id);
+      if (!cue) return;
+      e.preventDefault();
+      if (e.key === '[') {
+        update(cue.id, {start: at, end: Math.max(cue.end, at)});
+      } else {
+        update(cue.id, {end: at, start: Math.min(cue.start, at)});
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const timelineLabels = useMemo(
+    () => ({
+      zoomIn: t('subtitleEditor.zoomIn'),
+      zoomOut: t('subtitleEditor.zoomOut'),
+      ruler: t('subtitleEditor.seek'),
+      empty: t('subtitleEditor.emptyTimeline'),
+    }),
+    [t]
+  );
+
+  // 스타일 삭제 전에 "몇 개 큐가 쓰고 있는지" 보여 주기 위한 집계.
+  const styleUsage = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const cue of doc?.cues ?? []) {
+      counts[cue.style] = (counts[cue.style] ?? 0) + 1;
+    }
+    return counts;
+  }, [doc]);
+
+  const styleLabels = useMemo(
+    () => ({
+      add: t('subtitleEditor.styleAdd'),
+      duplicate: t('subtitleEditor.styleDuplicate'),
+      delete: t('subtitleEditor.styleDelete'),
+      name: t('subtitleEditor.styleName'),
+      font: t('subtitleEditor.styleFont'),
+      size: t('subtitleEditor.styleSize'),
+      primary: t('subtitleEditor.stylePrimary'),
+      secondary: t('subtitleEditor.styleSecondary'),
+      outlineColour: t('subtitleEditor.styleOutlineColour'),
+      back: t('subtitleEditor.styleBack'),
+      bold: t('subtitleEditor.styleBold'),
+      italic: t('subtitleEditor.styleItalic'),
+      underline: t('subtitleEditor.styleUnderline'),
+      strikeOut: t('subtitleEditor.styleStrikeOut'),
+      outline: t('subtitleEditor.styleOutline'),
+      shadow: t('subtitleEditor.styleShadow'),
+      alignment: t('subtitleEditor.styleAlignment'),
+      marginL: t('subtitleEditor.styleMarginL'),
+      marginR: t('subtitleEditor.styleMarginR'),
+      marginV: t('subtitleEditor.styleMarginV'),
+      scaleX: t('subtitleEditor.styleScaleX'),
+      scaleY: t('subtitleEditor.styleScaleY'),
+      spacing: t('subtitleEditor.styleSpacing'),
+      angle: t('subtitleEditor.styleAngle'),
+      borderStyle: t('subtitleEditor.styleBorderStyle'),
+      opacity: t('subtitleEditor.styleOpacity'),
+      inUse: t('subtitleEditor.styleInUse'),
+      lastStyle: t('subtitleEditor.styleLast'),
+    }),
+    [t]
+  );
+
+  const rawLabels = useMemo(
+    () => ({
+      apply: t('subtitleEditor.rawApply'),
+      revert: t('subtitleEditor.rawRevert'),
+      hint: t('subtitleEditor.rawHint'),
+      parseError: t('subtitleEditor.rawParseError'),
+      dirty: t('subtitleEditor.rawDirty'),
+    }),
+    [t]
+  );
+
+  const toolLabels = useMemo(
+    () => ({
+      tools: t('subtitleEditor.shapeTools'),
+      select: t('subtitleEditor.shapeSelect'),
+      polygon: t('subtitleEditor.shapePolygon'),
+      polyline: t('subtitleEditor.shapePolyline'),
+      rectangle: t('subtitleEditor.shapeRectangle'),
+      line: t('subtitleEditor.shapeLine'),
+      point: t('subtitleEditor.shapePoint'),
+      circle: t('subtitleEditor.shapeCircle'),
+    }),
+    [t]
+  );
+
+  const shapeLabels = useMemo(
+    () => ({
+      keyframe: t('subtitleEditor.shapeKeyframe'),
+      removeKeyframe: t('subtitleEditor.shapeRemoveKeyframe'),
+      deleteTrack: t('subtitleEditor.shapeDeleteTrack'),
+      color: t('subtitleEditor.shapeColor'),
+      width: t('subtitleEditor.shapeWidth'),
+      step: t('subtitleEditor.shapeStep'),
+      hint: t('subtitleEditor.shapeHint'),
+      empty: t('subtitleEditor.shapeEmpty'),
+    }),
+    [t]
+  );
+
+  const searchLabels = useMemo(
+    () => ({
+      findTitle: t('subtitleEditor.searchFindTitle'),
+      replaceTitle: t('subtitleEditor.searchReplaceTitle'),
+      query: t('subtitleEditor.searchQuery'),
+      replacement: t('subtitleEditor.searchReplacement'),
+      field: t('subtitleEditor.searchField'),
+      fieldText: t('subtitleEditor.text'),
+      fieldActor: t('subtitleEditor.actor'),
+      fieldStyle: t('subtitleEditor.style'),
+      fieldEffect: t('subtitleEditor.gridEffect'),
+      matchCase: t('subtitleEditor.searchMatchCase'),
+      useRegex: t('subtitleEditor.searchUseRegex'),
+      findNext: t('subtitleEditor.searchNext'),
+      findPrevious: t('subtitleEditor.searchPrevious'),
+      selectAll: t('subtitleEditor.searchSelectAll'),
+      replace: t('subtitleEditor.searchReplace'),
+      replaceAll: t('subtitleEditor.searchReplaceAll'),
+      close: t('subtitleEditor.searchClose'),
+      noMatches: t('subtitleEditor.searchNoMatches'),
+      matchCount: t('subtitleEditor.searchMatchCount'),
+    }),
+    [t]
+  );
+
+  const shiftLabels = useMemo(
+    () => ({
+      title: t('subtitleEditor.shiftTitle'),
+      description: t('subtitleEditor.shiftDescription'),
+      amount: t('subtitleEditor.shiftAmount'),
+      amountHint: t('subtitleEditor.shiftAmountHint'),
+      invalid: t('subtitleEditor.shiftInvalid'),
+      direction: t('subtitleEditor.shiftDirection'),
+      forward: t('subtitleEditor.shiftForward'),
+      backward: t('subtitleEditor.shiftBackward'),
+      scope: t('subtitleEditor.shiftScope'),
+      scopeAll: t('subtitleEditor.shiftScopeAll'),
+      scopeSelected: t('subtitleEditor.shiftScopeSelected'),
+      field: t('subtitleEditor.shiftField'),
+      fieldBoth: t('subtitleEditor.shiftFieldBoth'),
+      fieldStart: t('subtitleEditor.shiftFieldStart'),
+      fieldEnd: t('subtitleEditor.shiftFieldEnd'),
+      apply: t('subtitleEditor.shiftApply'),
+      cancel: t('subtitleEditor.shiftCancel'),
+      noSelection: t('subtitleEditor.shiftNoSelection'),
+    }),
+    [t]
+  );
+
+  const editLabels = useMemo(
+    () => ({
+      empty: t('subtitleEditor.editEmpty'),
+      comment: t('subtitleEditor.comment'),
+      layer: t('subtitleEditor.gridLayerFull'),
+      start: t('subtitleEditor.start'),
+      end: t('subtitleEditor.end'),
+      duration: t('subtitleEditor.editDuration'),
+      style: t('subtitleEditor.style'),
+      actor: t('subtitleEditor.actor'),
+      effect: t('subtitleEditor.gridEffect'),
+      marginL: t('subtitleEditor.styleMarginL'),
+      marginR: t('subtitleEditor.styleMarginR'),
+      marginV: t('subtitleEditor.styleMarginV'),
+      text: t('subtitleEditor.text'),
+      bold: t('subtitleEditor.styleBold'),
+      italic: t('subtitleEditor.styleItalic'),
+      underline: t('subtitleEditor.styleUnderline'),
+      strikeOut: t('subtitleEditor.styleStrikeOut'),
+      font: t('subtitleEditor.styleFont'),
+      fontSize: t('subtitleEditor.styleSize'),
+      primaryColor: t('subtitleEditor.stylePrimary'),
+      outlineColor: t('subtitleEditor.styleOutlineColour'),
+      multiSelection: t('subtitleEditor.editMultiSelection'),
+      hint: t('subtitleEditor.editHint'),
+      characters: t('subtitleEditor.editCharacters'),
+      cps: t('subtitleEditor.editCps'),
+    }),
+    [t]
+  );
+
+  const gridLabels = useMemo(
+    () => ({
+      add: t('subtitleEditor.addCue'),
+      index: t('subtitleEditor.gridIndex'),
+      layer: t('subtitleEditor.gridLayer'),
+      start: t('subtitleEditor.start'),
+      end: t('subtitleEditor.end'),
+      style: t('subtitleEditor.style'),
+      actor: t('subtitleEditor.actor'),
+      effect: t('subtitleEditor.gridEffect'),
+      cps: t('subtitleEditor.gridCps'),
+      setStyle: t('subtitleEditor.gridSetStyle'),
+      setLayer: t('subtitleEditor.gridSetLayer'),
+      shiftTimes: t('subtitleEditor.shiftTitle') + '…',
+      text: t('subtitleEditor.text'),
+      empty: t('subtitleEditor.emptyCues'),
+      comment: t('subtitleEditor.comment'),
+      selected: t('subtitleEditor.gridSelected'),
+      insertBefore: t('subtitleEditor.gridInsertBefore'),
+      insertAfter: t('subtitleEditor.gridInsertAfter'),
+      duplicate: t('subtitleEditor.duplicateCue'),
+      delete: t('subtitleEditor.deleteCue'),
+      makeComment: t('subtitleEditor.gridMakeComment'),
+      makeDialogue: t('subtitleEditor.gridMakeDialogue'),
+    }),
+    [t]
+  );
+
+  const statusText = readOnly
+    ? t('subtitleEditor.readOnly')
+    : dirty
+      ? t('subtitleEditor.unsaved')
+      : savedAt
+        ? t('subtitleEditor.saved')
+        : '';
+
+  return (
+    // host 가 준 높이를 채운다. 스크롤은 각 패널 안에서만 생긴다. lg 미만에서는 패널을 세로로 쌓으므로 이 셸이
+    // 스크롤을 맡는다.
+    <div
+      className={cn(
+        'flex min-h-0 flex-1 flex-col overflow-y-auto bg-background text-foreground lg:overflow-hidden',
+        className
+      )}
+      data-testid="subtitle-editor-shell"
+    >
+      <div
+        className="flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2"
+        data-testid="subtitle-editor-header"
+      >
+        <div className="flex min-w-0 flex-1 items-center gap-2">{headerStart}</div>
+        <div className="flex items-center gap-2">
+          <span
+            className="hidden text-xs text-muted-foreground sm:inline"
+            data-testid="subtitle-status"
+          >
+            {statusText}
+          </span>
+          <Hint label={t('subtitleEditor.undo')}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8"
+              aria-label={t('subtitleEditor.undo')}
+              onClick={() => useSubtitleEditor.temporal.getState().undo()}
+              data-testid="subtitle-undo"
+            >
+              <Undo2 className="h-4 w-4" aria-hidden="true" />
+            </Button>
+          </Hint>
+          <Hint label={t('subtitleEditor.redo')}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8"
+              aria-label={t('subtitleEditor.redo')}
+              onClick={() => useSubtitleEditor.temporal.getState().redo()}
+              data-testid="subtitle-redo"
+            >
+              <Redo2 className="h-4 w-4" aria-hidden="true" />
+            </Button>
+          </Hint>
+          <Hint label={t('subtitleEditor.tabStyles')}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8"
+              aria-label={t('subtitleEditor.tabStyles')}
+              disabled={!doc}
+              onClick={() => setStylesOpen(true)}
+              data-testid="open-styles"
+            >
+              <Palette className="h-4 w-4" aria-hidden="true" />
+            </Button>
+          </Hint>
+          <Hint label={t('subtitleEditor.tabRaw')}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8"
+              aria-label={t('subtitleEditor.tabRaw')}
+              disabled={!doc}
+              onClick={() => setRawOpen(true)}
+              data-testid="open-raw"
+            >
+              <FileCode className="h-4 w-4" aria-hidden="true" />
+            </Button>
+          </Hint>
+          {canSave && (
+            <Button
+              type="button"
+              size="sm"
+              disabled={!dirty || saving}
+              onClick={() => void save()}
+              data-testid="subtitle-save"
+            >
+              <Save className="mr-1.5 h-4 w-4" aria-hidden="true" />
+              {saving ? t('subtitleEditor.saving') : t('subtitleEditor.save')}
+            </Button>
+          )}
+          <Popover>
+            <Hint label={t('subtitleEditor.shortcuts')}>
+              <PopoverTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="h-8 w-8"
+                  aria-label={t('subtitleEditor.shortcuts')}
+                  data-testid="subtitle-shortcuts"
+                >
+                  <Keyboard className="h-4 w-4" aria-hidden="true" />
+                </Button>
+              </PopoverTrigger>
+            </Hint>
+            <PopoverContent align="end" className="w-80 text-sm">
+              <p className="mb-2 font-medium">{t('subtitleEditor.shortcuts')}</p>
+              <dl className="space-y-1">
+                {[
+                  ...(canSave
+                    ? [['Ctrl/Cmd + S', t('subtitleEditor.shortcutSave')]]
+                    : []),
+                  ['Ctrl/Cmd + Z / ⇧Z', t('subtitleEditor.shortcutUndo')],
+                  ['Space / K', t('subtitleEditor.shortcutPlay')],
+                  ['← / →', t('subtitleEditor.shortcutSeek')],
+                  ['[ / ]', t('subtitleEditor.shortcutStamp')],
+                  ['Ctrl/Cmd + I', t('subtitleEditor.shortcutShift')],
+                  ['Ctrl/Cmd + F / H', t('subtitleEditor.shortcutSearch')],
+                  ['Ctrl/Cmd + Wheel', t('subtitleEditor.shortcutZoom')],
+                ].map(([keys, description]) => (
+                  <div key={keys} className="flex justify-between gap-3">
+                    <dt className="font-mono text-xs text-muted-foreground">{keys}</dt>
+                    <dd className="text-right text-xs">{description}</dd>
+                  </div>
+                ))}
+              </dl>
+            </PopoverContent>
+          </Popover>
+          {headerEnd}
+        </div>
+      </div>
+
+      {error && (
+        <p
+          role="alert"
+          className="shrink-0 border-b bg-destructive/10 px-4 py-2 text-sm text-destructive"
+          data-testid="subtitle-editor-error"
+        >
+          {error}
+        </p>
+      )}
+
+      {doc && (
+        <div className="flex min-h-0 flex-1 flex-col">
+          {/* 위쪽 — 비디오 | 타임라인·큐 편집 */}
+          <div className="flex shrink-0 flex-col border-b lg:h-[46%] lg:flex-row">
+            <div
+              className="flex min-h-0 flex-col border-b lg:w-[46%] lg:shrink-0 lg:border-b-0 lg:border-r"
+              data-testid="subtitle-editor-stage"
+            >
+              {/* 도구는 세로 스트립으로 왼쪽에 세운다 — 폭이 고정이라 어떤 도구를
+                  골라도 미리보기 크기가 흔들리지 않는다. */}
+              <div className="flex min-h-0 flex-1">
+                <ShapeTools
+                  tool={tool}
+                  labels={toolLabels}
+                  className="border-r"
+                  onToolChange={setTool}
+                />
+
+                <VideoStage aspect={stageAspect}>
+                  {video && (
+                    <PreviewPlayer
+                      video={video}
+                      assText={previewText}
+                      fallbackFontUrl={fallbackFontUrl}
+                      onVideoElement={handleVideoElement}
+                    />
+                  )}
+                  {/* 도형 편집 중에만 포인터를 받는다 — 평소에는 플레이어 컨트롤을 가리지 않는다. */}
+                  <ShapeCanvas
+                    tracks={shapeTracks}
+                    playRes={playRes}
+                    currentTime={currentTime}
+                    selectedId={selectedShapeId}
+                    tool={tool}
+                    readOnly={tool === null && selectedShapeId === null}
+                    onSelect={selectShape}
+                    onCreate={(kind, points) => {
+                      addShapeTrack(createShapeTrack(kind, points, currentTime));
+                      setTool(null);
+                    }}
+                    onVertices={(trackId, points) =>
+                      putShapeKeyframe(trackId, currentTime, points)
+                    }
+                  />
+                </VideoStage>
+              </div>
+
+              {/* 높이를 고정한다 — 도형을 고를 때마다 이 칸이 자라면 그만큼
+                  미리보기가 줄어든다. */}
+              <div className="h-24 shrink-0 overflow-y-auto border-t">
+                <ShapePanel
+                  tracks={shapeTracks}
+                  selectedId={selectedShapeId}
+                  tool={tool}
+                  currentTime={currentTime}
+                  labels={shapeLabels}
+                  onSelect={selectShape}
+                  onTrackChange={updateShapeTrack}
+                  onDeleteTrack={removeShapeTrack}
+                  onPutKeyframe={id => {
+                    const track = shapeTracks.find(item => item.id === id);
+                    const points = track ? interpolateShape(track, currentTime) : null;
+                    if (points) putShapeKeyframe(id, currentTime, points);
+                  }}
+                  onRemoveKeyframe={id => removeShapeKeyframe(id, currentTime)}
+                  onSeek={seek}
+                />
+              </div>
+            </div>
+
+            <div className="flex min-h-0 flex-1 flex-col">
+              <div className="shrink-0 border-b">
+                <SubtitleTimeline
+                  cues={authoredCues}
+                  duration={timelineDuration}
+                  currentTime={currentTime}
+                  selectedId={activeCueId}
+                  labels={timelineLabels}
+                  onSelect={selectCue}
+                  onSeek={seek}
+                  onCommit={(id, times) => updateCue(id, times)}
+                />
+              </div>
+
+              <div className="min-h-0 flex-1 overflow-y-auto">
+                <CueEditBox
+                  cue={editedCue}
+                  styles={doc.styles}
+                  selectionCount={selectedCueIds.length}
+                  labels={editLabels}
+                  onChange={patch => activeCueId && updateCue(activeCueId, patch)}
+                  onCommit={commitAndAdvance}
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* 아래쪽 — 큐 목록(전체 폭) */}
+          <div
+            className="min-h-[24rem] flex-1 lg:min-h-0"
+            data-testid="subtitle-editor-grid"
+          >
+            <EventGrid
+              cues={authoredCues}
+              selectedIds={selectedCueIds}
+              activeId={activeCueId}
+              currentTime={currentTime}
+              labels={gridLabels}
+              onSelect={handleSelectCue}
+              onSeek={seek}
+              onAdd={() => addCue({start: currentTime, end: currentTime + 2})}
+              onInsert={insertCueRelative}
+              onDuplicate={duplicateCue}
+              onDelete={removeCues}
+              onSetKind={setCueKind}
+              onBulkPatch={bulkPatchCues}
+              onShiftTimes={() => setShiftOpen(true)}
+              styles={doc.styles}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* 문서를 다 읽기 전에는 열 것이 없다. */}
+      {doc && (
+        <>
+          <Dialog open={stylesOpen} onOpenChange={setStylesOpen}>
+            <DialogContent
+              className="max-h-[85vh] max-w-3xl overflow-y-auto"
+              data-testid="styles-dialog"
+            >
+              <DialogHeader>
+                <DialogTitle>{t('subtitleEditor.tabStyles')}</DialogTitle>
+              </DialogHeader>
+              <StyleEditor
+                styles={doc.styles}
+                usage={styleUsage}
+                labels={styleLabels}
+                onChange={upsertStyle}
+                onDelete={removeStyle}
+              />
+            </DialogContent>
+          </Dialog>
+
+          <Dialog open={rawOpen} onOpenChange={setRawOpen}>
+            <DialogContent
+              className="max-h-[85vh] max-w-4xl overflow-hidden"
+              data-testid="raw-dialog"
+            >
+              <DialogHeader>
+                <DialogTitle>{t('subtitleEditor.tabRaw')}</DialogTitle>
+              </DialogHeader>
+              <RawTextEditor
+                doc={doc}
+                labels={rawLabels}
+                colorScheme={colorScheme}
+                onApply={replaceDocument}
+              />
+            </DialogContent>
+          </Dialog>
+        </>
+      )}
+
+      <SearchDialog
+        open={searchMode !== null}
+        mode={searchMode ?? 'find'}
+        matchCount={searchMatches.length}
+        error={searchError}
+        labels={searchLabels}
+        onOpenChange={open => setSearchMode(open ? (searchMode ?? 'find') : null)}
+        onOptionsChange={setSearchOptions}
+        onFindNext={findNext}
+        onSelectAll={() => setCueSelection(searchMatches.map(match => match.cueId))}
+        onReplace={replaceInActive}
+        onReplaceAll={replaceEverywhere}
+      />
+
+      <ShiftTimesDialog
+        open={shiftOpen}
+        selectionCount={selectedCueIds.length}
+        labels={shiftLabels}
+        onOpenChange={setShiftOpen}
+        onApply={(delta, scope, field) =>
+          shiftCues(
+            scope === 'selected' ? selectedCueIds : authoredCues.map(cue => cue.id),
+            delta,
+            field
+          )
+        }
+      />
+    </div>
+  );
+}

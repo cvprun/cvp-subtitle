@@ -124,6 +124,18 @@ describe('SubtitleOverlay', () => {
     expect(constructed).toHaveLength(0);
   });
 
+  it('starts the renderer when the track text arrives after the video', async () => {
+    const video = document.createElement('video');
+    const {rerender} = render(<SubtitleOverlay video={video} assText="" />);
+    await Promise.resolve();
+    expect(constructed).toHaveLength(0);
+
+    // 편집기의 미리보기 글자는 디바운스되어 비디오보다 늦게 온다.
+    rerender(<SubtitleOverlay video={video} assText={ASS} />);
+    await waitFor(() => expect(constructed).toHaveLength(1));
+    expect(constructed[0].subContent).toBe(ASS);
+  });
+
   it('swaps the track through the worker handle instead of rebuilding', async () => {
     const video = document.createElement('video');
     const {rerender} = render(<SubtitleOverlay video={video} assText={ASS} />);

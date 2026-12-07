@@ -16,9 +16,14 @@
 
 원본의 경로는 `src/react-app/` 아래다.
 
-| 원본                | 이 저장소      | 비고                                       |
-| ------------------- | -------------- | ------------------------------------------ |
-| `lib/subtitle/*.ts` | `src/lib/*.ts` | 파일 이름 그대로. `core` 진입점이 내보낸다 |
+| 원본                                                                                     | 이 저장소                       | 비고                                         |
+| ---------------------------------------------------------------------------------------- | ------------------------------- | -------------------------------------------- |
+| `lib/subtitle/*.ts`                                                                      | `src/lib/*.ts`                  | 파일 이름 그대로. `core` 진입점이 내보낸다   |
+| `stores/subtitle-editor.ts`                                                              | `src/store/subtitle-editor.ts`  | 그대로                                       |
+| `pages/(app)/proj/videos/[assetId]/subtitles/_X.tsx`                                     | `src/components/X.tsx`          | 앞의 `_` 를 뗐다. 시험 · 스토리도 함께       |
+| `pages/(app)/proj/videos/[assetId]/subtitles/[subtitleId].tsx`                           | `src/SubtitleEditor.tsx`        | 서버 · 라우터를 걷어 내고 prop 으로 조립했다 |
+| `components/ui/*` · `components/feedback/Hint.tsx` · `components/inputs/NumberInput.tsx` | `src/ui/*`                      | `lib/utils` 의 `cn` 은 `src/ui/cn.ts`        |
+| `i18n/locales/{ko,en}/videos.json` 의 `subtitleEditor`                                   | `src/i18n/locales/{ko,en}.json` | 네임스페이스 `cvpSubtitle`                   |
 
 ## 옮기며 바꾼 것
 
@@ -37,9 +42,41 @@
   (jassub 의 기본 글꼴, 한글 없음). 라이브러리 빌드가 가져온 자산을 JS 에 base64 로 넣기 때문이다
 - 글꼴 캐시는 주소마다 하나다. 받기가 실패(4xx · 5xx)하면 `onError` 로 알린다
 - `fallbackFontUrl` 이 바뀌면 렌더러를 다시 만든다(원본은 `video` 가 바뀔 때만)
+- 글자가 비어 있다가 나중에 와도 렌더러를 만든다(원본은 `video` 가 붙을 때 글자가 없으면 그 뒤로 만들지 않았다).
+  편집기의 미리보기 글자가 디바운스되어 `<video>` 보다 늦게 오기 때문이다
 - 스토리는 캔버스 스트림(`captureStream`)을 영상으로 재생한다. jassub 는 영상 프레임에 맞춰 그리므로 원본 스토리의
   빈 `<video>` 위에는 자막이 그려지지 않았다
 
 ### 오류 문구(`src/lib/errors.ts`)
 
 - `errorMessage` 만 옮겼다. 서버 오류(`ApiError`)를 문구로 바꾸는 갈래와 `isAbortError` 는 편집기가 쓰지 않는다
+
+### 편집기 화면(`src/components/` · `src/store/`)
+
+- 가져오기 경로만 바꿨다(`./_X` → `@/components/X`, `@/stores/…` → `@/store/…`, `@/components/ui/…` → `@/ui/…`)
+- `RawTextEditor`: 앱의 테마 훅(`useTheme`) 대신 prop `colorScheme`(`light` · `dark`)을 받는다. 주지 않으면
+  `<html>` 의 `dark` · `light` 클래스와 OS 설정을 따른다(`src/hooks/useColorScheme.ts`). `useMediaQuery` 는 쓰는 곳이
+  없어져 옮기지 않았다
+- `ui/button.tsx`: 라우터 링크 단추(`ButtonLink`)를 지웠다
+
+### 편집기(`src/SubtitleEditor.tsx`)
+
+페이지(`[subtitleId].tsx`)의 배치 · 단축키 · 미리보기 · 되돌리기 · 저장 · 찾기 · 시간 이동을 그대로 두고, 아래를 바꿨다.
+
+- 서버 호출 · 역할 · 주소 · 재생목록 · 빵부스러기 · 돌아가기 단추 · `beforeunload` 를 걷어 냈다. 처음 자막과 도형은
+  `initialAss` · `initialShapes` 로 받고(`documentKey` 가 바뀔 때만 다시 읽는다), 저장은 `onSave({ass, shapes})` 로
+  돌려주고, 바뀜은 `onDirtyChange` 로 알린다. 역할(`viewer`) 대신 `readOnly` 다. `onSave` 가 없으면 저장 단추와
+  Ctrl/Cmd+S 가 없다
+- 머리 막대는 앱의 프로젝트 머리말 대신 자기 막대다. host 는 `headerStart` · `headerEnd` 로 채운다
+- 미리보기는 앱의 플레이어(hls.js · 복호화 · 자체 컨트롤) 대신 `PreviewPlayer`(기본 컨트롤의 `<video>` + 오버레이)다.
+  플레이어에 초점이 있을 때 Space · K · ← · → 는 원본 플레이어와 같다. 동영상이 없으면(`video: null`) 무대는 빈 상자다
+- 타임라인의 길이는 자산의 `duration_ms` 대신 `<video>` 의 길이다. 길이를 모르면(동영상 없음 · 메타데이터 전) 마지막
+  큐 뒤로 30초를 더 그린다(큐를 뒤로 끌 자리)
+- 쓰지 않게 된 문구(`title` · `loading` · `notFound` · `back` · `hint` · `stampStart` · `stampEnd` · `tabCues`)는
+  옮기지 않았다. 재생하지 못하는 동영상의 안내(`videoUnsupported`)를 더했다
+
+### 시험
+
+- 페이지 시험 57건 가운데 52건을 `src/SubtitleEditor.test.tsx` 로 옮겼다. 뺀 것: 트랙을 찾지 못함 · 읽기 실패(서버) ·
+  돌아가는 주소 두 건 · 재생목록 빵부스러기(라우터). 역할(`viewer`)을 보던 건은 `readOnly` 로 바꿨다
+- 스토리는 시험으로 실행하지 않는다(뼈대와 같다). 원본은 스토리 13건을 시험으로도 실행했다
