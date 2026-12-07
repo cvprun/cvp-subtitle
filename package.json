@@ -138,6 +138,21 @@
         "@radix-ui/react-select",
         "@radix-ui/react-popper",
         "@floating-ui"
+      ],
+      "codemirror": [
+        "@codemirror",
+        "@lezer",
+        "@uiw",
+        "codemirror",
+        "style-mod",
+        "w3c-keyname",
+        "crelt"
+      ],
+      "konva": [
+        "konva",
+        "react-konva",
+        "react-reconciler",
+        "its-fine"
       ]
     }
   }

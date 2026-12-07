@@ -6,7 +6,9 @@
   },
   "topbar": {
     "language": "Language",
-    "theme": "Theme"
+    "theme": "Theme",
+    "addFiles": "Open files",
+    "newSubtitle": "New subtitle"
   },
   "theme": {
     "light": "Light",
@@ -15,9 +17,43 @@
   },
   "empty": {
     "hint": "Drop a video and a subtitle file here to start editing. Files never leave your browser.",
-    "memory": "Your work lives only in this tab's memory. Export it before you reload or close the tab."
+    "memory": "Your work lives only in this tab's memory. Export it before you reload or close the tab.",
+    "formats": "Accepts videos (MP4 · WebM · MOV), subtitles (ASS · SSA · SRT · WebVTT) and shape files (.shapes.json). Drop a video alone to start an empty subtitle, or a subtitle alone to edit without a video.",
+    "pick": "Choose files"
   },
   "drop": {
     "overlay": "Drop to open the files"
+  },
+  "common": {
+    "close": "Close",
+    "cancel": "Cancel"
+  },
+  "editor": {
+    "noVideo": "No video",
+    "unexported": "Not exported",
+    "export": "Export"
+  },
+  "intake": {
+    "opened": "Opened the subtitle {{name}}.",
+    "converted": "Converted the subtitle {{name}} from {{format}} to ASS.",
+    "shapes": "Opened {{count}} shape track(s) with it.",
+    "skipped": "Did not open {{count}} file(s): {{files}}",
+    "nothing": "There is nothing to open.",
+    "reason": {
+      "unknown": "unknown format",
+      "unreadable": "unreadable subtitle",
+      "invalidSidecar": "unreadable shape file",
+      "unpaired": "no matching subtitle",
+      "extra": "one at a time"
+    }
+  },
+  "confirm": {
+    "newTitle": "Start a new subtitle?",
+    "openTitle": "Open another subtitle?",
+    "description": "Changes you have not exported will be lost. Cancel to export them first.",
+    "discard": "Discard and continue"
+  },
+  "export": {
+    "done": "Downloaded {{files}}"
   }
 }

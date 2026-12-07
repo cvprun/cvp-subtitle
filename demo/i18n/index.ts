@@ -2,6 +2,8 @@ import i18n from 'i18next';
 import LanguageDetector from 'i18next-browser-languagedetector';
 import {initReactI18next} from 'react-i18next';
 
+import {subtitleI18n} from '@cvprun/subtitle';
+
 import en from '~/i18n/locales/en.json';
 import ko from '~/i18n/locales/ko.json';
 
@@ -19,11 +21,12 @@ void i18n
   .use(LanguageDetector)
   .use(initReactI18next)
   .init({
+    // 편집기의 문구는 편집기 묶음(`subtitleI18n`)을 그대로 등록한다(docs/guides/api.md "문구").
     resources: {
-      ko: {[DEMO_NS]: ko},
-      en: {[DEMO_NS]: en},
+      ko: {[DEMO_NS]: ko, [subtitleI18n.ns]: subtitleI18n.resources.ko},
+      en: {[DEMO_NS]: en, [subtitleI18n.ns]: subtitleI18n.resources.en},
     },
-    ns: [DEMO_NS],
+    ns: [DEMO_NS, subtitleI18n.ns],
     defaultNS: DEMO_NS,
     fallbackLng: 'en',
     supportedLngs: [...SUPPORTED_LANGUAGES],
