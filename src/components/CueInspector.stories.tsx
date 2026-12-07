@@ -3,7 +3,7 @@ import {useState} from 'react';
 import {parseAssDocument} from '@/lib/document';
 import type {AssCue} from '@/lib/document';
 
-import CueEditBox from '@/components/CueEditBox';
+import CueInspector from '@/components/CueInspector';
 
 import type {Meta, StoryObj} from '@storybook/react-vite';
 
@@ -21,26 +21,27 @@ Dialogue: 0,0:00:01.00,0:00:04.00,Default,나레이터,0000,0000,0000,,{\\i1}기
 `);
 
 /** 편집 결과가 실제로 보이도록 상태를 들고 있는 하네스. */
-function EditBoxHarness({cue: initial = DOC.cues[0]}) {
-  const [cue, setCue] = useState<AssCue | null>(initial);
+function InspectorHarness({cue: initial = DOC.cues[0]}) {
+  const [cue, setCue] = useState<AssCue>(initial);
 
   return (
-    <div className="h-[360px] w-[560px] overflow-hidden rounded-md border">
-      <CueEditBox
+    <div className="h-[560px] w-[300px] overflow-y-auto rounded-md border">
+      <CueInspector
         cue={cue}
+        currentTime={2}
         styles={DOC.styles}
-        onChange={patch => setCue(prev => (prev ? {...prev, ...patch} : prev))}
+        onChange={patch => setCue(prev => ({...prev, ...patch}))}
       />
     </div>
   );
 }
 
 const meta = {
-  title: 'pages/p/videos/SubtitleCueEditBox',
-  component: CueEditBox,
+  title: 'pages/p/videos/SubtitleCueInspector',
+  component: CueInspector,
   tags: ['autodocs'],
   parameters: {layout: 'centered'},
-} satisfies Meta<typeof CueEditBox>;
+} satisfies Meta<typeof CueInspector>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -48,15 +49,11 @@ type Story = StoryObj<typeof meta>;
 /** 기본 — 한 줄을 고른 상태. */
 export const Default: Story = {
   args: {cue: DOC.cues[0], styles: DOC.styles},
-  render: () => <EditBoxHarness />,
+  render: () => <InspectorHarness />,
 };
 
-/** 선택 없음 — 그리드에서 아무것도 고르지 않은 상태. */
-export const NoSelection: Story = {
-  args: {cue: null},
-  render: () => (
-    <div className="h-[360px] w-[560px] overflow-hidden rounded-md border">
-      <CueEditBox cue={null} styles={DOC.styles} />
-    </div>
-  ),
+/** 읽기 빠른 줄 — 읽기 속도 막대가 붉다. */
+export const FastCue: Story = {
+  args: {cue: DOC.cues[0], styles: DOC.styles},
+  render: () => <InspectorHarness cue={{...DOC.cues[0], start: 0, end: 0.6}} />,
 };

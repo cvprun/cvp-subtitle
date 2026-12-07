@@ -10,8 +10,10 @@ import {
 
 import {FileCode, Keyboard, Palette, Redo2, Save, Undo2} from 'lucide-react';
 
-import CueEditBox from '@/components/CueEditBox';
+import CueInspector from '@/components/CueInspector';
 import CueList from '@/components/CueList';
+import Inspector, {InspectorEmpty} from '@/components/Inspector';
+import MultiInspector from '@/components/MultiInspector';
 import PreviewPlayer, {type SubtitleEditorVideo} from '@/components/PreviewPlayer';
 import RawTextEditor from '@/components/RawTextEditor';
 import SearchDialog, {type SearchMode} from '@/components/SearchDialog';
@@ -596,15 +598,21 @@ export default function SubtitleEditor({
     [t]
   );
 
-  const editLabels = useMemo(
+  const cueInspectorLabels = useMemo(
     () => ({
-      empty: t('subtitleEditor.editEmpty'),
-      comment: t('subtitleEditor.comment'),
-      layer: t('subtitleEditor.gridLayerFull'),
+      time: t('subtitleEditor.inspectorTime'),
       start: t('subtitleEditor.start'),
       end: t('subtitleEditor.end'),
       duration: t('subtitleEditor.editDuration'),
+      toPlayhead: t('subtitleEditor.inspectorToPlayhead'),
       style: t('subtitleEditor.style'),
+      reading: t('subtitleEditor.inspectorReading'),
+      characters: t('subtitleEditor.editCharacters'),
+      cps: t('subtitleEditor.editCps'),
+      readingHint: t('subtitleEditor.inspectorReadingHint'),
+      advanced: t('subtitleEditor.inspectorAdvanced'),
+      comment: t('subtitleEditor.inspectorComment'),
+      layer: t('subtitleEditor.gridLayerFull'),
       actor: t('subtitleEditor.actor'),
       effect: t('subtitleEditor.gridEffect'),
       marginL: t('subtitleEditor.styleMarginL'),
@@ -613,6 +621,34 @@ export default function SubtitleEditor({
     }),
     [t]
   );
+
+  const multiLabels = useMemo(
+    () => ({
+      selected: t('subtitleEditor.multiSelected'),
+      style: t('subtitleEditor.style'),
+      layer: t('subtitleEditor.gridLayerFull'),
+      apply: t('subtitleEditor.multiApply'),
+      shift: t('subtitleEditor.shiftTitle'),
+      shiftSeconds: t('subtitleEditor.multiShiftSeconds'),
+      shiftBoth: t('subtitleEditor.shiftFieldBoth'),
+      shiftStart: t('subtitleEditor.shiftFieldStart'),
+      shiftEnd: t('subtitleEditor.shiftFieldEnd'),
+      makeComment: t('subtitleEditor.gridMakeComment'),
+      makeDialogue: t('subtitleEditor.gridMakeDialogue'),
+      delete: t('subtitleEditor.deleteCue'),
+    }),
+    [t]
+  );
+
+  // 여러 줄을 골랐을 때 속성 패널이 보일 공통 값.
+  const selectionSummary = useMemo(() => {
+    const picked = authoredCues.filter(cue => selectedCueIds.includes(cue.id));
+    const styleNames = new Set(picked.map(cue => cue.style));
+    return {
+      style: styleNames.size === 1 ? [...styleNames][0] : null,
+      allCommented: picked.length > 0 && picked.every(cue => cue.kind === 'comment'),
+    };
+  }, [authoredCues, selectedCueIds]);
 
   const listLabels = useMemo(
     () => ({
@@ -633,6 +669,7 @@ export default function SubtitleEditor({
       setStyle: t('subtitleEditor.gridSetStyle'),
       setLayer: t('subtitleEditor.gridSetLayer'),
       shiftTimes: t('subtitleEditor.shiftTitle') + '…',
+      clearSelection: t('subtitleEditor.listClearSelection'),
       text: t('subtitleEditor.text'),
       bold: t('subtitleEditor.styleBold'),
       italic: t('subtitleEditor.styleItalic'),
@@ -822,6 +859,7 @@ export default function SubtitleEditor({
                 onSetKind={setCueKind}
                 onBulkPatch={bulkPatchCues}
                 onShiftTimes={() => setShiftOpen(true)}
+                onClearSelection={() => setCueSelection([], null)}
                 onChange={patch => activeCueId && updateCue(activeCueId, patch)}
                 onCommit={commitAndAdvance}
               />
@@ -874,16 +912,37 @@ export default function SubtitleEditor({
             </div>
 
             <div
-              className="order-3 flex flex-col overflow-y-auto border-t lg:w-[300px] lg:shrink-0 lg:border-l lg:border-t-0"
+              className="order-3 flex flex-col border-t lg:w-[300px] lg:shrink-0 lg:border-l lg:border-t-0"
               data-testid="subtitle-editor-inspector"
             >
-              <CueEditBox
-                cue={editedCue}
-                styles={doc.styles}
-                labels={editLabels}
-                onChange={patch => activeCueId && updateCue(activeCueId, patch)}
-              />
-              <div className="border-t">
+              <Inspector className="min-h-0 flex-1">
+                {selectedCueIds.length > 1 ? (
+                  <MultiInspector
+                    count={selectedCueIds.length}
+                    styles={doc.styles}
+                    commonStyle={selectionSummary.style}
+                    allCommented={selectionSummary.allCommented}
+                    labels={multiLabels}
+                    onBulkPatch={patch => bulkPatchCues(selectedCueIds, patch)}
+                    onShift={(delta, target) =>
+                      shiftCues(selectedCueIds, delta, target)
+                    }
+                    onSetKind={kind => setCueKind(selectedCueIds, kind)}
+                    onDelete={() => removeCues(selectedCueIds)}
+                  />
+                ) : editedCue ? (
+                  <CueInspector
+                    cue={editedCue}
+                    styles={doc.styles}
+                    currentTime={currentTime}
+                    labels={cueInspectorLabels}
+                    onChange={patch => activeCueId && updateCue(activeCueId, patch)}
+                  />
+                ) : (
+                  <InspectorEmpty text={t('subtitleEditor.inspectorEmpty')} />
+                )}
+              </Inspector>
+              <div className="max-h-48 shrink-0 overflow-y-auto border-t">
                 <ShapePanel
                   tracks={shapeTracks}
                   selectedId={selectedShapeId}

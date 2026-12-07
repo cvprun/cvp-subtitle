@@ -4,7 +4,7 @@ import {describe, expect, it, vi} from 'vitest';
 
 import {parseAssDocument} from '@/lib/document';
 
-import CueEditBox from '@/components/CueEditBox';
+import CueInspector from '@/components/CueInspector';
 
 const DOC = parseAssDocument(`[Script Info]
 ScriptType: v4.00+
@@ -21,15 +21,9 @@ Dialogue: 1,0:00:01.00,0:00:04.00,Default,나레이터,0010,0020,0030,,첫 줄
 
 const CUE = DOC.cues[0];
 
-describe('CueEditBox', () => {
-  it('asks for a selection when there is none', () => {
-    render(<CueEditBox cue={null} />);
-    expect(screen.getByTestId('cue-edit-empty')).toBeInTheDocument();
-    expect(screen.queryByTestId('cue-start')).not.toBeInTheDocument();
-  });
-
+describe('CueInspector', () => {
   it('shows every field of the active cue', () => {
-    render(<CueEditBox cue={CUE} styles={DOC.styles} />);
+    render(<CueInspector cue={CUE} styles={DOC.styles} />);
     expect(screen.getByTestId('cue-start')).toHaveValue('0:00:01.00');
     expect(screen.getByTestId('cue-end')).toHaveValue('0:00:04.00');
     expect(screen.getByTestId('cue-duration')).toHaveValue('0:00:03.00');
@@ -40,7 +34,7 @@ describe('CueEditBox', () => {
 
   it('commits a time only once the field is left', async () => {
     const onChange = vi.fn();
-    render(<CueEditBox cue={CUE} styles={DOC.styles} onChange={onChange} />);
+    render(<CueInspector cue={CUE} styles={DOC.styles} onChange={onChange} />);
 
     await userEvent.clear(screen.getByTestId('cue-start'));
     await userEvent.type(screen.getByTestId('cue-start'), '0:00:02.50');
@@ -52,7 +46,7 @@ describe('CueEditBox', () => {
 
   it('reverts a time it cannot read', async () => {
     const onChange = vi.fn();
-    render(<CueEditBox cue={CUE} styles={DOC.styles} onChange={onChange} />);
+    render(<CueInspector cue={CUE} styles={DOC.styles} onChange={onChange} />);
 
     await userEvent.clear(screen.getByTestId('cue-start'));
     await userEvent.type(screen.getByTestId('cue-start'), '아무말');
@@ -64,7 +58,7 @@ describe('CueEditBox', () => {
 
   it('moves the end when the duration changes, never the start', async () => {
     const onChange = vi.fn();
-    render(<CueEditBox cue={CUE} styles={DOC.styles} onChange={onChange} />);
+    render(<CueInspector cue={CUE} styles={DOC.styles} onChange={onChange} />);
 
     await userEvent.clear(screen.getByTestId('cue-duration'));
     await userEvent.type(screen.getByTestId('cue-duration'), '0:00:05.00');
@@ -75,7 +69,7 @@ describe('CueEditBox', () => {
 
   it('turns the cue into a comment', async () => {
     const onChange = vi.fn();
-    render(<CueEditBox cue={CUE} styles={DOC.styles} onChange={onChange} />);
+    render(<CueInspector cue={CUE} styles={DOC.styles} onChange={onChange} />);
 
     await userEvent.click(screen.getByTestId('cue-comment'));
     expect(onChange).toHaveBeenCalledWith({kind: 'comment'});
@@ -87,7 +81,7 @@ describe('CueEditBox', () => {
       ...CUE,
       effect: {name: 'banner', delay: 5, leftToRight: 0, fadeAwayWidth: 0},
     };
-    render(<CueEditBox cue={banner} styles={DOC.styles} onChange={onChange} />);
+    render(<CueInspector cue={banner} styles={DOC.styles} onChange={onChange} />);
 
     await userEvent.click(screen.getByTestId('cue-effect'));
     await userEvent.tab();
@@ -98,7 +92,7 @@ describe('CueEditBox', () => {
   it('clears the effect when the field is emptied', async () => {
     const onChange = vi.fn();
     const withEffect = {...CUE, effect: {name: 'karaoke'}};
-    render(<CueEditBox cue={withEffect} styles={DOC.styles} onChange={onChange} />);
+    render(<CueInspector cue={withEffect} styles={DOC.styles} onChange={onChange} />);
 
     await userEvent.clear(screen.getByTestId('cue-effect'));
     await userEvent.tab();
@@ -106,8 +100,63 @@ describe('CueEditBox', () => {
   });
 
   it('locks every control when read-only', () => {
-    render(<CueEditBox cue={CUE} styles={DOC.styles} readOnly />);
+    render(<CueInspector cue={CUE} styles={DOC.styles} readOnly />);
     expect(screen.getByTestId('cue-start')).toBeDisabled();
     expect(screen.getByTestId('cue-layer')).toBeDisabled();
+  });
+
+  it('stamps the playhead into the start and the end', async () => {
+    const onChange = vi.fn();
+    render(
+      <CueInspector cue={CUE} styles={DOC.styles} currentTime={2} onChange={onChange} />
+    );
+    await userEvent.click(screen.getByTestId('cue-start-to-playhead'));
+    expect(onChange).toHaveBeenLastCalledWith({start: 2, end: 4});
+
+    await userEvent.click(screen.getByTestId('cue-end-to-playhead'));
+    expect(onChange).toHaveBeenLastCalledWith({end: 2, start: 1});
+  });
+
+  it('folds the rarer fields under advanced', () => {
+    render(<CueInspector cue={CUE} styles={DOC.styles} />);
+    const advanced = screen.getByTestId('cue-advanced');
+    expect(advanced.tagName).toBe('DETAILS');
+    expect(advanced).not.toHaveAttribute('open');
+    expect(advanced).toContainElement(screen.getByTestId('cue-layer'));
+    expect(advanced).toContainElement(screen.getByTestId('cue-comment'));
+    // 시간과 스타일은 접지 않는다.
+    expect(advanced).not.toContainElement(screen.getByTestId('cue-start'));
+    expect(advanced).not.toContainElement(screen.getByTestId('cue-style'));
+  });
+
+  it('labels the time fields', () => {
+    render(<CueInspector cue={CUE} styles={DOC.styles} />);
+    expect(screen.getByLabelText('Start', {selector: 'input'})).toBe(
+      screen.getByTestId('cue-start')
+    );
+    expect(screen.getByLabelText('Duration', {selector: 'input'})).toBe(
+      screen.getByTestId('cue-duration')
+    );
+  });
+});
+
+describe('CueInspector reading speed', () => {
+  it('counts only the characters that reach the screen', () => {
+    render(<CueInspector cue={{...CUE, text: '{\\b1}첫 줄{\\b0}'}} />);
+    expect(screen.getByTestId('cue-inspector-chars')).toHaveTextContent('3');
+  });
+
+  it('flags a cue nobody can read in time', () => {
+    const fast = {...CUE, start: 0, end: 0.5, text: '열여섯 글자짜리 대사입니다'};
+    render(<CueInspector cue={fast} />);
+    expect(screen.getByTestId('cue-inspector-cps')).toHaveAttribute(
+      'data-cps-level',
+      'danger'
+    );
+  });
+
+  it('shows no speed where reading speed means nothing', () => {
+    render(<CueInspector cue={{...CUE, kind: 'comment'}} />);
+    expect(screen.getByTestId('cue-inspector-cps')).toHaveTextContent('—');
   });
 });

@@ -154,7 +154,7 @@ describe('SubtitleEditor', () => {
       screen.getByTestId('video-stage')
     );
     expect(screen.getByTestId('subtitle-editor-inspector')).toContainElement(
-      screen.getByTestId('cue-edit-box')
+      screen.getByTestId('inspector')
     );
     // 타임라인은 세 영역 밖, 아래쪽 전체 폭 줄이 소유한다.
     expect(screen.getByTestId('subtitle-editor-timeline')).toContainElement(
@@ -353,17 +353,38 @@ describe('SubtitleEditor selection', () => {
   });
 });
 
-describe('SubtitleEditor edit box', () => {
+describe('SubtitleEditor inspector', () => {
   const MULTI =
     SOURCE + 'Dialogue: 0,0:00:05.00,0:00:07.00,Default,,0000,0000,0000,,둘째 줄\n';
 
   it('waits for a selection before offering fields', async () => {
     renderEditor();
     await screen.findByTestId('event-grid');
-    expect(screen.getByTestId('cue-edit-empty')).toBeInTheDocument();
+    expect(screen.getByTestId('inspector-empty')).toBeInTheDocument();
 
     pressRow();
     expect(await screen.findByTestId('cue-text-editor')).toHaveValue('첫 줄');
+    expect(screen.getByTestId('cue-start')).toHaveValue('0:00:01.00');
+  });
+
+  it('turns the inspector into a bulk editor for several rows', async () => {
+    fixture.ass = MULTI;
+    renderEditor();
+    await screen.findByTestId('event-grid');
+
+    pressRow(0);
+    pressRow(1, {shiftKey: true});
+    expect(await screen.findByTestId('multi-inspector')).toBeInTheDocument();
+    expect(screen.getByTestId('cue-list-bulk-bar')).toHaveTextContent('2');
+
+    await userEvent.type(screen.getByTestId('multi-shift-seconds'), '1');
+    await userEvent.click(screen.getByTestId('multi-shift-apply'));
+    await waitFor(() => expect(cueTimes(1)).toEqual(['0:00:06.00', '0:00:08.00']));
+    expect(cueTimes(0)).toEqual(['0:00:02.00', '0:00:04.00']);
+
+    // 선택을 풀면 일괄 편집도 닫힌다.
+    await userEvent.click(screen.getByTestId('cue-list-clear-selection'));
+    expect(screen.getByTestId('inspector-empty')).toBeInTheDocument();
   });
 
   it('follows the grid selection', async () => {

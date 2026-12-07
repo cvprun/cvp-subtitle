@@ -23,7 +23,6 @@
     "gridInsertAfter": "Insert after",
     "gridMakeComment": "Make comment",
     "gridMakeDialogue": "Make dialogue",
-    "editEmpty": "Pick a row to edit it here.",
     "editDuration": "Duration",
     "editHint": "Enter moves to the next row, Shift+Enter inserts a line break (\\N).",
     "editCharacters": "chars",
@@ -134,6 +133,17 @@
     "listEmptyFiltered": "No row reads too fast.",
     "listRowMenu": "Row actions",
     "listTextColour": "Text colour",
-    "listFormatMore": "More formatting"
+    "listFormatMore": "More formatting",
+    "inspectorEmpty": "Pick a row or a shape to edit it here.",
+    "inspectorTime": "Time",
+    "inspectorToPlayhead": "Set to playhead",
+    "inspectorReading": "Reading speed",
+    "inspectorReadingHint": "Below 15 CPS reads comfortably.",
+    "inspectorAdvanced": "Advanced",
+    "inspectorComment": "Comment (not drawn)",
+    "multiSelected": "rows selected",
+    "multiApply": "Apply",
+    "multiShiftSeconds": "Seconds (negative moves earlier)",
+    "listClearSelection": "Clear selection"
   }
 }

@@ -79,6 +79,7 @@ export interface CueListLabels {
   setStyle: string;
   setLayer: string;
   shiftTimes: string;
+  clearSelection: string;
   text: string;
   bold: string;
   italic: string;
@@ -112,6 +113,7 @@ const DEFAULT_LABELS: CueListLabels = {
   setStyle: 'Set style',
   setLayer: 'Set layer',
   shiftTimes: 'Shift times…',
+  clearSelection: 'Clear selection',
   text: 'Text',
   bold: 'Bold',
   italic: 'Italic',
@@ -151,6 +153,8 @@ export interface CueListProps {
   onBulkPatch?: (ids: string[], patch: {style?: string; layer?: number}) => void;
   /** 시간 이동 대화상자를 연다. */
   onShiftTimes?: () => void;
+  /** 여러 줄 선택을 푼다(일괄 막대의 "선택 해제"). */
+  onClearSelection?: () => void;
   /** 펼친 줄의 글을 고친다. */
   onChange?: (patch: Partial<Omit<AssCue, 'id'>>) => void;
   /** Enter — 다음 줄로. 마지막 줄이면 호출자가 새 줄을 만든다. */
@@ -217,6 +221,7 @@ export default function CueList({
   onSetKind,
   onBulkPatch,
   onShiftTimes,
+  onClearSelection,
   onChange,
   onCommit,
 }: CueListProps) {
@@ -347,14 +352,6 @@ export default function CueList({
         >
           {cues.length} {t.rows}
         </span>
-        {selectedIds.length > 1 && (
-          <span
-            className="text-xs text-muted-foreground"
-            data-testid="event-grid-selection-count"
-          >
-            {selectedIds.length} {t.selected}
-          </span>
-        )}
         <Button
           type="button"
           size="sm"
@@ -408,7 +405,7 @@ export default function CueList({
                     style={editing ? undefined : {height: ROW_HEIGHT}}
                     className={cn(
                       'relative flex flex-col overflow-hidden border-b border-border/60 px-2 py-1 transition-colors',
-                      isSelected ? 'bg-accent' : playing && 'bg-accent/40',
+                      isSelected ? 'bg-primary/10' : playing && 'bg-accent/40',
                       cue.kind === 'comment' && 'text-muted-foreground',
                       editing &&
                         'outline outline-1 -outline-offset-1 outline-primary/50'
@@ -602,6 +599,27 @@ export default function CueList({
             </ContextMenuItem>
           </ContextMenuContent>
         </ContextMenu>
+      )}
+
+      {selectedIds.length > 1 && (
+        <div
+          className="flex shrink-0 items-center gap-2 border-t bg-accent/60 px-3 py-1.5 text-xs"
+          data-testid="cue-list-bulk-bar"
+        >
+          <span className="font-medium" data-testid="event-grid-selection-count">
+            {selectedIds.length} {t.selected}
+          </span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="ml-auto h-6 px-2 text-xs"
+            onClick={onClearSelection}
+            data-testid="cue-list-clear-selection"
+          >
+            {t.clearSelection}
+          </Button>
+        </div>
       )}
     </div>
   );

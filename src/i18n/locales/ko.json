@@ -23,7 +23,6 @@
     "gridInsertAfter": "뒤에 삽입",
     "gridMakeComment": "주석으로",
     "gridMakeDialogue": "대사로",
-    "editEmpty": "행을 고르면 여기서 편집합니다.",
     "editDuration": "길이",
     "editHint": "Enter 로 다음 행, Shift+Enter 로 줄바꿈(\\N)을 넣습니다.",
     "editCharacters": "자",
@@ -134,6 +133,17 @@
     "listEmptyFiltered": "읽기 빠른 줄이 없습니다.",
     "listRowMenu": "줄 메뉴",
     "listTextColour": "글자색",
-    "listFormatMore": "서식 더 보기"
+    "listFormatMore": "서식 더 보기",
+    "inspectorEmpty": "줄이나 도형을 고르면 여기서 고칩니다.",
+    "inspectorTime": "시간",
+    "inspectorToPlayhead": "재생 위치로",
+    "inspectorReading": "읽기 속도",
+    "inspectorReadingHint": "15 CPS 아래가 읽기 편합니다.",
+    "inspectorAdvanced": "고급",
+    "inspectorComment": "주석(화면에 그리지 않음)",
+    "multiSelected": "줄 선택",
+    "multiApply": "적용",
+    "multiShiftSeconds": "초(음수면 앞으로)",
+    "listClearSelection": "선택 해제"
   }
 }
