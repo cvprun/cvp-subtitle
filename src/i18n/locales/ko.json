@@ -144,6 +144,9 @@
     "multiSelected": "줄 선택",
     "multiApply": "적용",
     "multiShiftSeconds": "초(음수면 앞으로)",
-    "listClearSelection": "선택 해제"
+    "listClearSelection": "선택 해제",
+    "inspectorProperties": "속성",
+    "inspectorEditStyle": "스타일 편집",
+    "styleSample": "가나다 Abc 123"
   }
 }

@@ -153,7 +153,7 @@ phase 마다 아래를 차례로 하고, 끝나면 다음 phase 로 넘어가 �
 - [x] Phase 1 — 뼈대: 세 영역과 전체 폭 타임라인
 - [x] Phase 2 — 자막 목록
 - [x] Phase 3 — 속성 패널: 자막과 여러 줄
-- [ ] Phase 4 — 스타일 탭
+- [x] Phase 4 — 스타일 탭
 - [ ] Phase 5 — 도형 재배치
 - [ ] Phase 6 — 머리 막대 · 도구 메뉴 · 호스트 명령
 - [ ] Phase 7 — 찾기 · 바꾸기 막대
@@ -241,14 +241,14 @@ Phase 1~8 은 있는 기능의 자리를 옮기는 일이고, Phase 9~14 는 새
 
 스타일 편집을 대화상자에서 속성 패널의 탭으로 옮겨, 고치는 동안 미리보기가 보이게 한다.
 
-- [ ] `src/ui/tabs.tsx` 를 더한다(`@radix-ui/react-tabs` 를 `dependencies` 에). 속성 패널에 탭 "속성 | 스타일" 을 둔다
-- [ ] `StyleEditor` 를 패널 폭에 맞게 다시 배치한다. 위에 스타일 목록(카드: 이름과 그 스타일의 글꼴 · 색 · 굵기 ·
+- [x] `src/ui/tabs.tsx` 를 더한다(`@radix-ui/react-tabs` 를 `dependencies` 에). 속성 패널에 탭 "속성 | 스타일" 을 둔다
+- [x] `StyleEditor` 를 패널 폭에 맞게 다시 배치한다. 위에 스타일 목록(카드: 이름과 그 스타일의 글꼴 · 색 · 굵기 ·
       외곽선색으로 그린 견본 글자), 아래에 고른 스타일의 편집. 덜 쓰는 필드는 "고급" 으로 접는다
-- [ ] 편집은 지금처럼 바로 반영한다(`upsertStyle`). 추가 · 복제 · 삭제 · 이름 바꾸기는 지금 동작 그대로 둔다
-- [ ] 스타일 대화상자(`styles-dialog`)와 머리 막대의 스타일 단추(`open-styles`)를 없앤다
-- [ ] `CueInspector` 의 스타일 선택 옆에 "스타일 편집" 을 두어 이 탭을 그 스타일로 연다
-- [ ] 시험 · 스토리를 고친다. `style-item` · `style-size` 등은 그대로 둔다
-- [ ] `origin.md` 에 적고, "E2E 에서 고칠 것" 에 `open-styles` · `styles-dialog` 를 적는다
+- [x] 편집은 지금처럼 바로 반영한다(`upsertStyle`). 추가 · 복제 · 삭제 · 이름 바꾸기는 지금 동작 그대로 둔다
+- [x] 스타일 대화상자(`styles-dialog`)와 머리 막대의 스타일 단추(`open-styles`)를 없앤다
+- [x] `CueInspector` 의 스타일 선택 옆에 "스타일 편집" 을 두어 이 탭을 그 스타일로 연다
+- [x] 시험 · 스토리를 고친다. `style-item` · `style-size` 등은 그대로 둔다
+- [x] `origin.md` 에 적고, "E2E 에서 고칠 것" 에 `open-styles` · `styles-dialog` 를 적는다
 
 끝났다고 보는 기준: 스타일의 크기를 바꾸면 가려지지 않은 미리보기에서 바로 바뀐다.
 

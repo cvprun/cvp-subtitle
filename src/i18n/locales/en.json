@@ -144,6 +144,9 @@
     "multiSelected": "rows selected",
     "multiApply": "Apply",
     "multiShiftSeconds": "Seconds (negative moves earlier)",
-    "listClearSelection": "Clear selection"
+    "listClearSelection": "Clear selection",
+    "inspectorProperties": "Properties",
+    "inspectorEditStyle": "Edit style",
+    "styleSample": "Sample Abc 123"
   }
 }

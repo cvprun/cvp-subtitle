@@ -708,29 +708,43 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     renderEditor();
     await screen.findByTestId('event-grid-empty');
 
-    await userEvent.click(screen.getByTestId('open-styles'));
+    await userEvent.click(screen.getByTestId('inspector-tab-styles'));
     expect(await screen.findByTestId('style-name')).toHaveValue('Default');
   });
 });
 
-describe('SubtitleEditor dialogs', () => {
-  it('keeps the styles and source editors out of the way until asked', async () => {
+describe('SubtitleEditor styles and source', () => {
+  it('keeps the source editor out of the way until asked', async () => {
     renderEditor();
     await screen.findByTestId('event-grid');
-
-    // 탭이 하단 그리드에 자리를 내주고 사라졌다 — 둘 다 다이얼로그다.
-    expect(screen.queryByTestId('subtitle-editor-tabs')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('styles-dialog')).not.toBeInTheDocument();
     expect(screen.queryByTestId('raw-dialog')).not.toBeInTheDocument();
+    // 스타일은 대화상자가 아니라 속성 패널의 탭이다.
+    expect(screen.queryByTestId('styles-dialog')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('open-styles')).not.toBeInTheDocument();
   });
 
-  it('opens the style manager from the header', async () => {
+  it('opens the styles in the inspector tab', async () => {
     renderEditor();
     await screen.findByTestId('event-grid');
 
-    await userEvent.click(screen.getByTestId('open-styles'));
-    expect(await screen.findByTestId('styles-dialog')).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId('inspector-tab-styles'));
+    expect(await screen.findByTestId('styles-panel')).toBeInTheDocument();
     expect(screen.getByTestId('style-name')).toHaveValue('Default');
+    // 미리보기는 가려지지 않는다.
+    expect(screen.getByTestId('preview-player')).toBeVisible();
+  });
+
+  it('jumps from a cue to the style it uses', async () => {
+    fixture.ass = SOURCE.replace(
+      'Style: Default,',
+      'Style: Sign,Arial,30,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,1,8,20,20,40,1\nStyle: Default,'
+    ).replace(',Default,,0000', ',Sign,,0000');
+    renderEditor();
+    await screen.findByTestId('event-grid');
+
+    pressRow();
+    await userEvent.click(await screen.findByTestId('cue-edit-style'));
+    expect(await screen.findByTestId('style-name')).toHaveValue('Sign');
   });
 
   it('opens the source editor from the header', async () => {
@@ -745,7 +759,7 @@ describe('SubtitleEditor dialogs', () => {
     renderEditor();
     await screen.findByTestId('event-grid');
 
-    await userEvent.click(screen.getByTestId('open-styles'));
+    await userEvent.click(screen.getByTestId('inspector-tab-styles'));
     const font = await screen.findByTestId('style-font');
     await userEvent.clear(font);
     await userEvent.type(font, 'Noto Sans');

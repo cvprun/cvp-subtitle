@@ -127,6 +127,35 @@ describe('StyleEditor', () => {
     expect(screen.getByTestId('style-delete')).toBeDisabled();
   });
 
+  it('follows a style chosen from outside', () => {
+    const onSelect = vi.fn();
+    const {rerender} = render(
+      <StyleEditor styles={DOC.styles} selectedName="Title" onSelect={onSelect} />
+    );
+    expect(screen.getByTestId('style-name')).toHaveValue('Title');
+
+    rerender(
+      <StyleEditor styles={DOC.styles} selectedName="Default" onSelect={onSelect} />
+    );
+    expect(screen.getByTestId('style-name')).toHaveValue('Default');
+  });
+
+  it('draws a sample of each style on its card', () => {
+    render(<StyleEditor styles={DOC.styles} />);
+    const [, title] = screen.getAllByTestId('style-item');
+    const sample = title.querySelector('[aria-hidden="true"]') as HTMLElement;
+    // Title 은 굵다. 색은 그 스타일의 기본색이다.
+    expect(sample.style.fontWeight).toBe('700');
+    expect(sample.style.color).not.toBe('');
+  });
+
+  it('folds the rarer fields under advanced', () => {
+    render(<StyleEditor styles={DOC.styles} />);
+    const advanced = screen.getByTestId('style-advanced');
+    expect(advanced).toContainElement(screen.getByTestId('style-MarginV'));
+    expect(advanced).not.toContainElement(screen.getByTestId('style-size'));
+  });
+
   it('disables the form in read-only mode', () => {
     render(<StyleEditor styles={DOC.styles} readOnly />);
     expect(screen.getByTestId('style-name')).toBeDisabled();

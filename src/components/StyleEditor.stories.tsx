@@ -24,7 +24,7 @@ function StyleEditorHarness({usage}: {usage?: Record<string, number>}) {
   const [styles, setStyles] = useState<AssStyle[]>(DOC.styles);
 
   return (
-    <div className="h-[520px] w-[820px] overflow-hidden rounded-md border">
+    <div className="h-[640px] w-[300px] overflow-y-auto rounded-md border">
       <StyleEditor
         styles={styles}
         usage={usage}
@@ -60,7 +60,7 @@ export const WithUsageCounts: Story = {
 
 export const ReadOnly: Story = {
   render: () => (
-    <div className="h-[520px] w-[820px] overflow-hidden rounded-md border">
+    <div className="h-[640px] w-[300px] overflow-y-auto rounded-md border">
       <StyleEditor styles={DOC.styles} readOnly />
     </div>
   ),

@@ -55,6 +55,7 @@ import {cn} from '@/ui/cn';
 import {Dialog, DialogContent, DialogHeader, DialogTitle} from '@/ui/dialog';
 import Hint from '@/ui/Hint';
 import {Popover, PopoverContent, PopoverTrigger} from '@/ui/popover';
+import {Tabs, TabsContent, TabsList, TabsTrigger} from '@/ui/tabs';
 
 export type {SubtitleEditorVideo} from '@/components/PreviewPlayer';
 
@@ -182,7 +183,10 @@ export default function SubtitleEditor({
   const [tool, setTool] = useState<ShapeKind | null>(null);
   const [shiftOpen, setShiftOpen] = useState(false);
   const [searchMode, setSearchMode] = useState<SearchMode | null>(null);
-  const [stylesOpen, setStylesOpen] = useState(false);
+  const [inspectorTab, setInspectorTab] = useState<'properties' | 'styles'>(
+    'properties'
+  );
+  const [styleFocus, setStyleFocus] = useState<string | null>(null);
   const [rawOpen, setRawOpen] = useState(false);
   const [searchOptions, setSearchOptions] = useState<SearchOptions>({query: ''});
 
@@ -506,6 +510,8 @@ export default function SubtitleEditor({
       opacity: t('subtitleEditor.styleOpacity'),
       inUse: t('subtitleEditor.styleInUse'),
       lastStyle: t('subtitleEditor.styleLast'),
+      advanced: t('subtitleEditor.inspectorAdvanced'),
+      sample: t('subtitleEditor.styleSample'),
     }),
     [t]
   );
@@ -743,20 +749,6 @@ export default function SubtitleEditor({
               <Redo2 className="h-4 w-4" aria-hidden="true" />
             </Button>
           </Hint>
-          <Hint label={t('subtitleEditor.tabStyles')}>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="h-8 w-8"
-              aria-label={t('subtitleEditor.tabStyles')}
-              disabled={!doc}
-              onClick={() => setStylesOpen(true)}
-              data-testid="open-styles"
-            >
-              <Palette className="h-4 w-4" aria-hidden="true" />
-            </Button>
-          </Hint>
           <Hint label={t('subtitleEditor.tabRaw')}>
             <Button
               type="button"
@@ -915,33 +907,92 @@ export default function SubtitleEditor({
               className="order-3 flex flex-col border-t lg:w-[300px] lg:shrink-0 lg:border-l lg:border-t-0"
               data-testid="subtitle-editor-inspector"
             >
-              <Inspector className="min-h-0 flex-1">
-                {selectedCueIds.length > 1 ? (
-                  <MultiInspector
-                    count={selectedCueIds.length}
+              <Tabs
+                value={inspectorTab}
+                onValueChange={value =>
+                  setInspectorTab(value as 'properties' | 'styles')
+                }
+                className="flex min-h-0 flex-1 flex-col"
+              >
+                <div className="shrink-0 border-b p-1.5">
+                  <TabsList className="w-full">
+                    <TabsTrigger
+                      value="properties"
+                      data-testid="inspector-tab-properties"
+                    >
+                      {t('subtitleEditor.inspectorProperties')}
+                    </TabsTrigger>
+                    <TabsTrigger value="styles" data-testid="inspector-tab-styles">
+                      {t('subtitleEditor.tabStyles')}
+                    </TabsTrigger>
+                  </TabsList>
+                </div>
+                <TabsContent
+                  value="properties"
+                  className="flex min-h-0 flex-1 flex-col"
+                >
+                  <Inspector className="min-h-0 flex-1">
+                    {selectedCueIds.length > 1 ? (
+                      <MultiInspector
+                        count={selectedCueIds.length}
+                        styles={doc.styles}
+                        commonStyle={selectionSummary.style}
+                        allCommented={selectionSummary.allCommented}
+                        labels={multiLabels}
+                        onBulkPatch={patch => bulkPatchCues(selectedCueIds, patch)}
+                        onShift={(delta, target) =>
+                          shiftCues(selectedCueIds, delta, target)
+                        }
+                        onSetKind={kind => setCueKind(selectedCueIds, kind)}
+                        onDelete={() => removeCues(selectedCueIds)}
+                      />
+                    ) : editedCue ? (
+                      <CueInspector
+                        cue={editedCue}
+                        styles={doc.styles}
+                        currentTime={currentTime}
+                        labels={cueInspectorLabels}
+                        onChange={patch => activeCueId && updateCue(activeCueId, patch)}
+                        styleAction={
+                          <Hint label={t('subtitleEditor.inspectorEditStyle')}>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 shrink-0"
+                              aria-label={t('subtitleEditor.inspectorEditStyle')}
+                              onClick={() => {
+                                setStyleFocus(editedCue.style);
+                                setInspectorTab('styles');
+                              }}
+                              data-testid="cue-edit-style"
+                            >
+                              <Palette className="h-4 w-4" aria-hidden="true" />
+                            </Button>
+                          </Hint>
+                        }
+                      />
+                    ) : (
+                      <InspectorEmpty text={t('subtitleEditor.inspectorEmpty')} />
+                    )}
+                  </Inspector>
+                </TabsContent>
+                <TabsContent
+                  value="styles"
+                  className="min-h-0 flex-1 overflow-y-auto"
+                  data-testid="styles-panel"
+                >
+                  <StyleEditor
                     styles={doc.styles}
-                    commonStyle={selectionSummary.style}
-                    allCommented={selectionSummary.allCommented}
-                    labels={multiLabels}
-                    onBulkPatch={patch => bulkPatchCues(selectedCueIds, patch)}
-                    onShift={(delta, target) =>
-                      shiftCues(selectedCueIds, delta, target)
-                    }
-                    onSetKind={kind => setCueKind(selectedCueIds, kind)}
-                    onDelete={() => removeCues(selectedCueIds)}
+                    usage={styleUsage}
+                    labels={styleLabels}
+                    selectedName={styleFocus}
+                    onSelect={setStyleFocus}
+                    onChange={upsertStyle}
+                    onDelete={removeStyle}
                   />
-                ) : editedCue ? (
-                  <CueInspector
-                    cue={editedCue}
-                    styles={doc.styles}
-                    currentTime={currentTime}
-                    labels={cueInspectorLabels}
-                    onChange={patch => activeCueId && updateCue(activeCueId, patch)}
-                  />
-                ) : (
-                  <InspectorEmpty text={t('subtitleEditor.inspectorEmpty')} />
-                )}
-              </Inspector>
+                </TabsContent>
+              </Tabs>
               <div className="max-h-48 shrink-0 overflow-y-auto border-t">
                 <ShapePanel
                   tracks={shapeTracks}
@@ -988,24 +1039,6 @@ export default function SubtitleEditor({
       {/* 문서를 다 읽기 전에는 열 것이 없다. */}
       {doc && (
         <>
-          <Dialog open={stylesOpen} onOpenChange={setStylesOpen}>
-            <DialogContent
-              className="max-h-[85vh] max-w-3xl overflow-y-auto"
-              data-testid="styles-dialog"
-            >
-              <DialogHeader>
-                <DialogTitle>{t('subtitleEditor.tabStyles')}</DialogTitle>
-              </DialogHeader>
-              <StyleEditor
-                styles={doc.styles}
-                usage={styleUsage}
-                labels={styleLabels}
-                onChange={upsertStyle}
-                onDelete={removeStyle}
-              />
-            </DialogContent>
-          </Dialog>
-
           <Dialog open={rawOpen} onOpenChange={setRawOpen}>
             <DialogContent
               className="max-h-[85vh] max-w-4xl overflow-hidden"

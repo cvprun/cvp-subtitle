@@ -40,6 +40,8 @@ export interface StyleEditorLabels {
   opacity: string;
   inUse: string;
   lastStyle: string;
+  advanced: string;
+  sample: string;
 }
 
 const DEFAULT_LABELS: StyleEditorLabels = {
@@ -71,6 +73,8 @@ const DEFAULT_LABELS: StyleEditorLabels = {
   opacity: 'Opacity',
   inUse: 'in use',
   lastStyle: 'A document needs at least one style.',
+  advanced: 'Advanced',
+  sample: 'Sample Abc 123',
 };
 
 /** ASS 정렬은 숫자 키패드 배치(1=좌하 … 9=우상)를 쓴다. */
@@ -86,6 +90,9 @@ const COLOR_FIELDS = [
   {key: 'OutlineColour', label: 'outlineColour'},
   {key: 'BackColour', label: 'back'},
 ] as const;
+
+/** 맨 위에 두는 색. 나머지(보조 · 그림자)는 "고급" 에 접는다. */
+const MAIN_COLOURS = new Set<string>(['PrimaryColour', 'OutlineColour']);
 
 const TOGGLE_FIELDS = [
   {key: 'Bold', label: 'bold'},
@@ -112,23 +119,127 @@ export interface StyleEditorProps {
   usage?: Record<string, number>;
   labels?: Partial<StyleEditorLabels>;
   readOnly?: boolean;
+  /** 고른 스타일. 주면 바깥이 고른 것을 정한다(속성 패널의 "스타일 편집"). */
+  selectedName?: string | null;
+  onSelect?: (name: string) => void;
   /** `previousName` 이 있으면 개명, 없으면 추가/수정. */
   onChange?: (style: AssStyle, previousName?: string) => void;
   onDelete?: (name: string) => void;
 }
 
+/** ASS 색을 CSS 색으로. 투명도는 알파로 옮긴다. */
+function cssColor(value: string): string {
+  const {hex, opacity} = parseAssColor(value);
+  const alpha = Math.round(Math.max(0, Math.min(1, opacity)) * 255)
+    .toString(16)
+    .padStart(2, '0');
+  return `${hex}${alpha}`;
+}
+
+/** 스타일 카드의 견본 글자. 그 스타일의 글꼴 · 색 · 굵기 · 기울임 · 외곽선색으로 그린다. */
+function StyleSample({style, text}: {style: AssStyle; text: string}) {
+  const outline = cssColor(style.OutlineColour);
+  const width = Math.min(3, Math.max(0, Number(style.Outline) || 0));
+  return (
+    <span
+      className="block truncate rounded bg-neutral-600 px-2 py-1 text-base"
+      style={{
+        fontFamily: `"${style.Fontname}", sans-serif`,
+        color: cssColor(style.PrimaryColour),
+        fontWeight: style.Bold === '-1' ? 700 : 400,
+        fontStyle: style.Italic === '-1' ? 'italic' : 'normal',
+        textDecoration:
+          [
+            style.Underline === '-1' && 'underline',
+            style.StrikeOut === '-1' && 'line-through',
+          ]
+            .filter(Boolean)
+            .join(' ') || 'none',
+        textShadow:
+          width > 0
+            ? `${outline} ${width}px 0, ${outline} -${width}px 0, ${outline} 0 ${width}px, ${outline} 0 -${width}px`
+            : undefined,
+      }}
+      aria-hidden="true"
+    >
+      {text}
+    </span>
+  );
+}
+
+/** 색 하나 · 투명도 한 쌍. */
+function ColourField({
+  label,
+  opacityLabel,
+  value,
+  testKey,
+  readOnly,
+  onChange,
+}: {
+  label: string;
+  opacityLabel: string;
+  value: string;
+  testKey: string;
+  readOnly: boolean;
+  onChange: (value: string) => void;
+}) {
+  const color = parseAssColor(value);
+  return (
+    <div>
+      <Label className="text-[11px] text-muted-foreground">{label}</Label>
+      <div className="flex items-center gap-1">
+        <input
+          type="color"
+          value={color.hex}
+          disabled={readOnly}
+          aria-label={label}
+          data-testid={`style-color-${testKey}`}
+          className="h-8 w-9 shrink-0 cursor-pointer rounded border bg-transparent"
+          onChange={e =>
+            onChange(formatAssColor({hex: e.target.value, opacity: color.opacity}))
+          }
+        />
+        <NumberInput
+          spinnerSize="sm"
+          wrapperClassName="min-w-0 flex-1"
+          min={0}
+          max={1}
+          step={0.05}
+          value={color.opacity}
+          disabled={readOnly}
+          aria-label={`${label} ${opacityLabel}`}
+          data-testid={`style-opacity-${testKey}`}
+          className="h-8"
+          onChange={e =>
+            onChange(formatAssColor({hex: color.hex, opacity: Number(e.target.value)}))
+          }
+        />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * 스타일 관리. 속성 패널의 "스타일" 탭에 들어가는 세로 배치다: 위는 스타일 카드(견본 글자), 아래는 고른 스타일의
+ * 편집. 편집은 바로 문서에 반영되어 미리보기가 따라온다. 덜 쓰는 필드는 "고급" 에 접어 둔다.
+ */
 export default function StyleEditor({
   styles,
   usage = {},
   labels,
   readOnly = false,
+  selectedName: controlledName,
+  onSelect,
   onChange,
   onDelete,
 }: StyleEditorProps) {
   const t = {...DEFAULT_LABELS, ...labels};
-  const [selectedName, setSelectedName] = useState<string | null>(
-    styles[0]?.Name ?? null
-  );
+  const [ownName, setOwnName] = useState<string | null>(styles[0]?.Name ?? null);
+  const selectedName = controlledName !== undefined ? controlledName : ownName;
+  const setSelectedName = (name: string) => {
+    setOwnName(name);
+    onSelect?.(name);
+  };
 
   const selected =
     styles.find(style => style.Name === selectedName) ?? styles[0] ?? null;
@@ -153,52 +264,54 @@ export default function StyleEditor({
   };
 
   return (
-    <div className="flex h-full min-h-0" data-testid="style-editor">
-      <div className="w-44 shrink-0 border-r">
-        <div className="flex items-center gap-1 border-b p-1">
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            className="h-7 px-2"
-            disabled={readOnly}
-            onClick={addStyle}
-            data-testid="style-add"
-          >
-            <Plus className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
-            {t.add}
-          </Button>
-        </div>
-        <ul className="overflow-y-auto">
-          {styles.map(style => (
-            <li key={style.Name}>
-              <button
-                type="button"
-                onClick={() => setSelectedName(style.Name)}
-                data-testid="style-item"
-                data-selected={style.Name === selected?.Name || undefined}
-                className={cn(
-                  'flex w-full items-center justify-between px-2 py-1.5 text-left text-sm hover:bg-accent',
-                  style.Name === selected?.Name && 'bg-accent font-medium'
-                )}
-              >
-                <span className="truncate">{style.Name}</span>
+    <div className="flex flex-col" data-testid="style-editor">
+      <div className="flex items-center gap-1 border-b px-2 py-1.5">
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          className="h-7 px-2"
+          disabled={readOnly}
+          onClick={addStyle}
+          data-testid="style-add"
+        >
+          <Plus className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+          {t.add}
+        </Button>
+      </div>
+      <ul className="grid max-h-64 gap-1 overflow-y-auto border-b p-2">
+        {styles.map(style => (
+          <li key={style.Name}>
+            <button
+              type="button"
+              onClick={() => setSelectedName(style.Name)}
+              data-testid="style-item"
+              data-selected={style.Name === selected?.Name || undefined}
+              aria-pressed={style.Name === selected?.Name}
+              className={cn(
+                'grid w-full gap-1 rounded-md border p-1.5 text-left text-xs hover:bg-accent',
+                style.Name === selected?.Name && 'border-primary bg-accent'
+              )}
+            >
+              <span className="flex items-center justify-between gap-2">
+                <span className="truncate font-medium">{style.Name}</span>
                 {usage[style.Name] ? (
-                  <span className="ml-1 text-xs text-muted-foreground">
-                    {usage[style.Name]}
+                  <span className="shrink-0 text-muted-foreground">
+                    {usage[style.Name]} {t.inUse}
                   </span>
                 ) : null}
-              </button>
-            </li>
-          ))}
-        </ul>
-      </div>
+              </span>
+              <StyleSample style={style} text={t.sample} />
+            </button>
+          </li>
+        ))}
+      </ul>
 
       {selected && (
-        <div className="min-w-0 flex-1 space-y-3 overflow-y-auto p-3">
-          <div className="flex flex-wrap items-end gap-2">
-            <div className="min-w-40 flex-1">
-              <Label className="text-xs">{t.name}</Label>
+        <div className="space-y-3 p-3">
+          <div className="flex items-end gap-1">
+            <div className="min-w-0 flex-1">
+              <Label className="text-[11px] text-muted-foreground">{t.name}</Label>
               <Input
                 value={selected.Name}
                 disabled={readOnly}
@@ -206,28 +319,6 @@ export default function StyleEditor({
                 className="h-8"
                 data-testid="style-name"
                 onChange={e => patch({Name: e.target.value})}
-              />
-            </div>
-            <div className="min-w-32 flex-1">
-              <Label className="text-xs">{t.font}</Label>
-              <Input
-                value={selected.Fontname}
-                disabled={readOnly}
-                aria-label={t.font}
-                className="h-8"
-                data-testid="style-font"
-                onChange={e => patch({Fontname: e.target.value})}
-              />
-            </div>
-            <div className="w-20">
-              <Label className="text-xs">{t.size}</Label>
-              <NumberInput
-                value={selected.Fontsize}
-                disabled={readOnly}
-                aria-label={t.size}
-                className="h-8"
-                data-testid="style-size"
-                onChange={e => patch({Fontsize: e.target.value})}
               />
             </div>
             <Button
@@ -265,58 +356,34 @@ export default function StyleEditor({
             </p>
           ) : null}
 
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {COLOR_FIELDS.map(field => {
-              const color = parseAssColor(selected[field.key]);
-              return (
-                <div key={field.key}>
-                  <Label className="text-xs">{t[field.label]}</Label>
-                  <div className="flex items-center gap-1">
-                    <input
-                      type="color"
-                      value={color.hex}
-                      disabled={readOnly}
-                      aria-label={t[field.label]}
-                      data-testid={`style-color-${field.key}`}
-                      className="h-8 w-10 cursor-pointer rounded border bg-transparent"
-                      onChange={e =>
-                        patch({
-                          [field.key]: formatAssColor({
-                            hex: e.target.value,
-                            opacity: color.opacity,
-                          }),
-                        } as Partial<AssStyle>)
-                      }
-                    />
-                    <NumberInput
-                      spinnerSize="sm"
-                      wrapperClassName="w-20"
-                      min={0}
-                      max={1}
-                      step={0.05}
-                      value={color.opacity}
-                      disabled={readOnly}
-                      aria-label={`${t[field.label]} ${t.opacity}`}
-                      data-testid={`style-opacity-${field.key}`}
-                      className="h-8"
-                      onChange={e =>
-                        patch({
-                          [field.key]: formatAssColor({
-                            hex: color.hex,
-                            opacity: Number(e.target.value),
-                          }),
-                        } as Partial<AssStyle>)
-                      }
-                    />
-                  </div>
-                </div>
-              );
-            })}
+          <div className="grid grid-cols-[1fr_5rem] gap-2">
+            <div className="min-w-0">
+              <Label className="text-[11px] text-muted-foreground">{t.font}</Label>
+              <Input
+                value={selected.Fontname}
+                disabled={readOnly}
+                aria-label={t.font}
+                className="h-8"
+                data-testid="style-font"
+                onChange={e => patch({Fontname: e.target.value})}
+              />
+            </div>
+            <div>
+              <Label className="text-[11px] text-muted-foreground">{t.size}</Label>
+              <NumberInput
+                value={selected.Fontsize}
+                disabled={readOnly}
+                aria-label={t.size}
+                className="h-8"
+                data-testid="style-size"
+                onChange={e => patch({Fontsize: e.target.value})}
+              />
+            </div>
           </div>
 
-          <div className="flex flex-wrap gap-3">
+          <div className="flex flex-wrap gap-x-3 gap-y-1">
             {TOGGLE_FIELDS.map(field => (
-              <label key={field.key} className="flex items-center gap-1.5 text-sm">
+              <label key={field.key} className="flex items-center gap-1.5 text-xs">
                 <input
                   type="checkbox"
                   // ASS 는 참을 -1 로 쓴다.
@@ -332,21 +399,24 @@ export default function StyleEditor({
                 {t[field.label]}
               </label>
             ))}
-            <label className="flex items-center gap-1.5 text-sm">
-              <input
-                type="checkbox"
-                // BorderStyle 3 = 불투명 상자, 1 = 외곽선+그림자.
-                checked={selected.BorderStyle === '3'}
-                disabled={readOnly}
-                data-testid="style-BorderStyle"
-                onChange={e => patch({BorderStyle: e.target.checked ? '3' : '1'})}
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            {COLOR_FIELDS.filter(field => MAIN_COLOURS.has(field.key)).map(field => (
+              <ColourField
+                key={field.key}
+                label={t[field.label]}
+                opacityLabel={t.opacity}
+                value={selected[field.key]}
+                testKey={field.key}
+                readOnly={readOnly}
+                onChange={value => patch({[field.key]: value} as Partial<AssStyle>)}
               />
-              {t.borderStyle}
-            </label>
+            ))}
           </div>
 
           <div>
-            <Label className="text-xs">{t.alignment}</Label>
+            <Label className="text-[11px] text-muted-foreground">{t.alignment}</Label>
             <div
               className="mt-1 grid w-24 grid-cols-3 gap-1"
               role="group"
@@ -374,23 +444,60 @@ export default function StyleEditor({
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
-            {NUMBER_FIELDS.map(field => (
-              <div key={field.key}>
-                <Label className="text-xs">{t[field.label]}</Label>
-                <NumberInput
-                  value={selected[field.key]}
-                  disabled={readOnly}
-                  aria-label={t[field.label]}
-                  data-testid={`style-${field.key}`}
-                  className="h-8"
-                  onChange={e =>
-                    patch({[field.key]: e.target.value} as Partial<AssStyle>)
-                  }
-                />
+          <details className="group" data-testid="style-advanced">
+            <summary className="cursor-pointer text-xs font-semibold text-muted-foreground">
+              {t.advanced}
+            </summary>
+            <div className="mt-2 space-y-3">
+              <div className="grid grid-cols-2 gap-2">
+                {COLOR_FIELDS.filter(field => !MAIN_COLOURS.has(field.key)).map(
+                  field => (
+                    <ColourField
+                      key={field.key}
+                      label={t[field.label]}
+                      opacityLabel={t.opacity}
+                      value={selected[field.key]}
+                      testKey={field.key}
+                      readOnly={readOnly}
+                      onChange={value =>
+                        patch({[field.key]: value} as Partial<AssStyle>)
+                      }
+                    />
+                  )
+                )}
               </div>
-            ))}
-          </div>
+              <label className="flex items-center gap-1.5 text-xs">
+                <input
+                  type="checkbox"
+                  // BorderStyle 3 = 불투명 상자, 1 = 외곽선+그림자.
+                  checked={selected.BorderStyle === '3'}
+                  disabled={readOnly}
+                  data-testid="style-BorderStyle"
+                  onChange={e => patch({BorderStyle: e.target.checked ? '3' : '1'})}
+                />
+                {t.borderStyle}
+              </label>
+              <div className="grid grid-cols-3 gap-2">
+                {NUMBER_FIELDS.map(field => (
+                  <div key={field.key} className="min-w-0">
+                    <Label className="truncate text-[11px] text-muted-foreground">
+                      {t[field.label]}
+                    </Label>
+                    <NumberInput
+                      value={selected[field.key]}
+                      disabled={readOnly}
+                      aria-label={t[field.label]}
+                      data-testid={`style-${field.key}`}
+                      className="h-8"
+                      onChange={e =>
+                        patch({[field.key]: e.target.value} as Partial<AssStyle>)
+                      }
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          </details>
         </div>
       )}
     </div>
