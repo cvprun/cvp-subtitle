@@ -193,6 +193,17 @@ export default function SubtitleEditor({
   );
   const putShapeKeyframe = useSubtitleEditor(state => state.putShapeKeyframe);
   const removeShapeKeyframe = useSubtitleEditor(state => state.removeShapeKeyframe);
+  const moveShapeKeyframe = useSubtitleEditor(state => state.moveShapeKeyframe);
+  const shiftShapeTrack = useSubtitleEditor(state => state.shiftShapeTrack);
+  // 타임라인에서 도형을 끄는 동안의 트랙. 미리보기의 도형 캔버스가 따라 그린다.
+  const [shapeDraft, setShapeDraft] = useState<ShapeTrack | null>(null);
+  const canvasTracks = useMemo(
+    () =>
+      shapeDraft
+        ? shapeTracks.map(track => (track.id === shapeDraft.id ? shapeDraft : track))
+        : shapeTracks,
+    [shapeTracks, shapeDraft]
+  );
   const markSaved = useSubtitleEditor(state => state.markSaved);
 
   const [error, setError] = useState<string | null>(null);
@@ -1103,7 +1114,7 @@ export default function SubtitleEditor({
                 )}
                 {/* 도형 편집 중에만 포인터를 받는다 — 평소에는 플레이어 컨트롤을 가리지 않는다. */}
                 <ShapeCanvas
-                  tracks={shapeTracks}
+                  tracks={canvasTracks}
                   playRes={playRes}
                   currentTime={currentTime}
                   selectedId={selectedShapeId}
@@ -1284,9 +1295,14 @@ export default function SubtitleEditor({
               onSelect={selectCue}
               onSeek={seek}
               onCommit={(id, times) => updateCue(id, times)}
+              readOnly={readOnly}
               shapeTracks={shapeTracks}
               selectedShapeId={selectedShapeId}
               onSelectShape={selectShape}
+              onShapeDraft={setShapeDraft}
+              onMoveShapeKeyframe={moveShapeKeyframe}
+              onShiftShapeTrack={shiftShapeTrack}
+              onRemoveShapeKeyframe={removeShapeKeyframe}
             />
           </div>
         </div>

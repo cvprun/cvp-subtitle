@@ -1,4 +1,4 @@
-import {useCallback, useMemo, useRef, useState} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 
 import {ZoomIn, ZoomOut} from 'lucide-react';
 
@@ -6,11 +6,21 @@ import Hint from '@/ui/Hint';
 import {Button} from '@/ui/button';
 import {formatAssTime} from '@/lib/convert';
 import type {AssCue} from '@/lib/document';
-import {trackSpan, type ShapeTrack} from '@/lib/shapes';
+import {
+  keyframeRange,
+  moveKeyframe,
+  shiftTrack,
+  trackSpan,
+  type ShapeTrack,
+} from '@/lib/shapes';
 import {
   assignLanes,
   computeDrag,
+  computeKeyframeDrag,
+  computeTrackShift,
+  DRAG_THRESHOLD_PX,
   laneCount,
+  shapeSnapTargets,
   snapTargetsFor,
   tickTimes,
   timeToX,
@@ -49,6 +59,8 @@ const SNAP_PX = 6;
 const HANDLE_PX = 6;
 /** 자막 레인과 도형 레인 사이의 구분 띠 높이. */
 const SHAPE_DIVIDER = 6;
+/** ◆ 에 초점을 두고 ← · → 로 옮기는 걸음(초). Shift 를 누르면 1초다. */
+const KEYFRAME_STEP = 0.1;
 
 export interface SubtitleTimelineProps {
   cues: AssCue[];
@@ -67,6 +79,24 @@ export interface SubtitleTimelineProps {
   shapeTracks?: ShapeTrack[];
   selectedShapeId?: string | null;
   onSelectShape?: (id: string) => void;
+  /** 도형을 끄는 동안의 트랙(미리보기가 따라 그린다). 끌기가 끝나거나 물리면 null. */
+  onShapeDraft?: (track: ShapeTrack | null) => void;
+  /** ◆ 를 끌어 놓았을 때 한 번. */
+  onMoveShapeKeyframe?: (id: string, fromSeconds: number, toSeconds: number) => void;
+  /** 막대를 끌어 놓았을 때 한 번. */
+  onShiftShapeTrack?: (id: string, deltaSeconds: number) => void;
+  /** ◆ 에 초점을 두고 Delete. 키프레임이 하나뿐이면 부르지 않는다. */
+  onRemoveShapeKeyframe?: (id: string, timeSeconds: number) => void;
+}
+
+/** 도형 레인의 끌기. ◆ 에서 시작하면 키프레임(`time`), 막대에서 시작하면 트랙 전체다. */
+interface ShapeDragState {
+  track: ShapeTrack;
+  time?: number;
+  originX: number;
+  /** 문턱(`DRAG_THRESHOLD_PX`)을 넘었는가. 넘지 않고 놓으면 누르기다. */
+  moving: boolean;
+  current: ShapeTrack;
 }
 
 interface DragState {
@@ -91,11 +121,18 @@ export default function SubtitleTimeline({
   shapeTracks,
   selectedShapeId = null,
   onSelectShape,
+  onShapeDraft,
+  onMoveShapeKeyframe,
+  onShiftShapeTrack,
+  onRemoveShapeKeyframe,
 }: SubtitleTimelineProps) {
   const t = {...DEFAULT_LABELS, ...labels};
   const scrollRef = useRef<HTMLDivElement>(null);
   const [pxPerSecond, setPxPerSecond] = useState(20);
   const [drag, setDrag] = useState<DragState | null>(null);
+  const [shapeDrag, setShapeDrag] = useState<ShapeDragState | null>(null);
+  // 끈 뒤에 따라오는 click 은 누르기가 아니다.
+  const suppressClick = useRef(false);
 
   const span = Math.max(
     duration,
@@ -168,6 +205,108 @@ export default function SubtitleTimeline({
     setDrag(null);
   };
 
+  const startShapeDrag = (e: React.PointerEvent, track: ShapeTrack, time?: number) => {
+    if (readOnly || e.button !== 0) return;
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    setShapeDrag({track, time, originX: e.clientX, moving: false, current: track});
+  };
+
+  const moveShapeDrag = (e: React.PointerEvent) => {
+    if (!shapeDrag) return;
+    const dx = e.clientX - shapeDrag.originX;
+    if (!shapeDrag.moving && Math.abs(dx) < DRAG_THRESHOLD_PX) return;
+    const {track, time} = shapeDrag;
+    const delta = xToTime(dx, pxPerSecond);
+    const snap = {
+      snapTargets: shapeSnapTargets(
+        cues,
+        shapeTracks ?? [],
+        {trackId: track.id, time},
+        currentTime
+      ),
+      snapTolerance: xToTime(SNAP_PX, pxPerSecond),
+    };
+    let current: ShapeTrack;
+    if (time !== undefined) {
+      const to = computeKeyframeDrag(time, delta, {
+        ...snap,
+        ...keyframeRange(track, time),
+      });
+      current = moveKeyframe(track, time, to);
+    } else {
+      const span = trackSpan(track);
+      current = span ? shiftTrack(track, computeTrackShift(span, delta, snap)) : track;
+    }
+    setShapeDrag({...shapeDrag, moving: true, current});
+    onShapeDraft?.(current);
+  };
+
+  const endShapeDrag = () => {
+    if (!shapeDrag) return;
+    const {track, time, moving, current} = shapeDrag;
+    setShapeDrag(null);
+    if (!moving) return;
+    suppressClick.current = true;
+    onShapeDraft?.(null);
+    if (current === track) return;
+    if (time !== undefined) {
+      const index = track.keyframes.findIndex(frame => frame.time === time);
+      const moved = sortedTimes(current)[sortedIndex(track, index)];
+      if (moved !== undefined) onMoveShapeKeyframe?.(track.id, time, moved);
+    } else {
+      const before = trackSpan(track);
+      const after = trackSpan(current);
+      if (before && after) onShiftShapeTrack?.(track.id, after.start - before.start);
+    }
+  };
+
+  // Esc 로 끌기를 물린다.
+  useEffect(() => {
+    if (!shapeDrag?.moving) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      setShapeDrag(null);
+      suppressClick.current = true;
+      onShapeDraft?.(null);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [shapeDrag?.moving, onShapeDraft]);
+
+  /** ◆ 의 키: ← · → 로 옮기고 Delete · Backspace 로 지운다. */
+  const keyframeKeyDown = (e: React.KeyboardEvent, track: ShapeTrack, time: number) => {
+    if (readOnly) return;
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault();
+      e.stopPropagation();
+      const step = (e.shiftKey ? 1 : KEYFRAME_STEP) * (e.key === 'ArrowLeft' ? -1 : 1);
+      const {min, max} = keyframeRange(track, time);
+      const to = Math.min(max, Math.max(min, time + step));
+      if (to !== time) onMoveShapeKeyframe?.(track.id, time, to);
+    } else if (e.key === 'Delete' || e.key === 'Backspace') {
+      e.preventDefault();
+      e.stopPropagation();
+      if (track.keyframes.length > 1) onRemoveShapeKeyframe?.(track.id, time);
+    }
+  };
+
+  /** 이번 click 이 끌기 끝에 따라온 것이면 삼킨다. */
+  const takeClick = () => {
+    if (!suppressClick.current) return true;
+    suppressClick.current = false;
+    return false;
+  };
+
+  // 끄는 동안에는 끌고 있는 트랙을 대신 그린다.
+  const laneTracks = shapeDrag?.moving
+    ? (shapeTracks ?? []).map(track =>
+        track.id === shapeDrag.track.id ? shapeDrag.current : track
+      )
+    : shapeTracks;
+
   return (
     <div
       className={cn('flex min-h-0 flex-col', className)}
@@ -218,9 +357,19 @@ export default function SubtitleTimeline({
         <div
           className="relative"
           style={{width: contentWidth, height: contentHeight}}
-          onPointerMove={moveDrag}
-          onPointerUp={endDrag}
-          onPointerCancel={endDrag}
+          onPointerMove={e => {
+            moveDrag(e);
+            moveShapeDrag(e);
+          }}
+          onPointerUp={() => {
+            endDrag();
+            endShapeDrag();
+          }}
+          onPointerCancel={() => {
+            endDrag();
+            if (shapeDrag?.moving) onShapeDraft?.(null);
+            setShapeDrag(null);
+          }}
         >
           {/* 눈금자 — 누르면 그 시각으로 시크한다. */}
           <div
@@ -275,7 +424,9 @@ export default function SubtitleTimeline({
                   }}
                   onPointerDown={e => startDrag(e, cue, 'move')}
                 >
-                  <span className="truncate">{cue.text || ' '}</span>
+                  <span className="truncate">
+                    {visibleText(cue.text).replace(/\n/g, ' ') || ' '}
+                  </span>
 
                   {resizable && (
                     <>
@@ -318,8 +469,9 @@ export default function SubtitleTimeline({
                   {t.shapesEmpty}
                 </p>
               )}
-              {shapeTracks.map((track, index) => {
+              {(laneTracks ?? []).map((track, index) => {
                 const range = trackSpan(track);
+                const origin = shapeTracks[index] ?? track;
                 const selected = track.id === selectedShapeId;
                 const left = range ? timeToX(range.start, pxPerSecond) : 0;
                 const width = range
@@ -342,6 +494,7 @@ export default function SubtitleTimeline({
                         type="button"
                         className={cn(
                           'absolute flex items-center gap-1 overflow-hidden rounded-sm border px-1 text-left text-[11px]',
+                          !readOnly && 'cursor-grab active:cursor-grabbing',
                           selected ? 'ring-2 ring-primary' : 'hover:brightness-110'
                         )}
                         style={{
@@ -352,8 +505,17 @@ export default function SubtitleTimeline({
                           backgroundColor: `${track.color}33`,
                           borderColor: `${track.color}99`,
                         }}
-                        onClick={() => onSelectShape?.(track.id)}
+                        onPointerDown={e => startShapeDrag(e, origin)}
+                        onClick={() => {
+                          if (takeClick()) onSelectShape?.(track.id);
+                        }}
                         data-testid="shape-track-bar"
+                        data-dragging={
+                          (shapeDrag?.moving &&
+                            shapeDrag.time === undefined &&
+                            shapeDrag.track.id === track.id) ||
+                          undefined
+                        }
                       >
                         <span
                           className="h-2.5 w-2.5 shrink-0 rounded-sm"
@@ -363,12 +525,13 @@ export default function SubtitleTimeline({
                         <span className="truncate">{track.name}</span>
                       </button>
                     )}
-                    {track.keyframes.map(frame => (
+                    {track.keyframes.map((frame, frameIndex) => (
                       <button
-                        key={frame.time}
+                        // 자리로 키를 준다 — 시각이 바뀌어도 초점이 남는다.
+                        key={frameIndex}
                         type="button"
                         className={cn(
-                          'absolute z-10 h-3 w-3 -translate-x-1/2 rotate-45 border border-background',
+                          'absolute z-10 h-3 w-3 -translate-x-1/2 rotate-45 cursor-ew-resize border border-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                           selected ? 'bg-primary' : 'bg-foreground/70'
                         )}
                         style={{
@@ -376,10 +539,15 @@ export default function SubtitleTimeline({
                           top: LANE_HEIGHT / 2 - 6,
                         }}
                         aria-label={`${track.name} ${formatAssTime(frame.time * 1000)}`}
+                        onPointerDown={e =>
+                          startShapeDrag(e, origin, origin.keyframes[frameIndex]?.time)
+                        }
                         onClick={() => {
+                          if (!takeClick()) return;
                           onSelectShape?.(track.id);
                           onSeek?.(frame.time);
                         }}
+                        onKeyDown={e => keyframeKeyDown(e, origin, frame.time)}
                         data-testid="shape-keyframe"
                         data-time={frame.time}
                       />
@@ -408,4 +576,14 @@ export default function SubtitleTimeline({
       )}
     </div>
   );
+}
+
+/** 시각 순으로 늘어선 키프레임 시각. */
+function sortedTimes(track: ShapeTrack): number[] {
+  return track.keyframes.map(frame => frame.time).sort((a, b) => a - b);
+}
+
+/** `index` 번째 키프레임이 시각 순으로 몇 번째인가. 옮겨도 이웃을 넘지 않으므로 순서는 그대로다. */
+function sortedIndex(track: ShapeTrack, index: number): number {
+  return sortedTimes(track).indexOf(track.keyframes[index]?.time);
 }

@@ -256,3 +256,133 @@ describe('SubtitleTimeline shape lane', () => {
     expect(screen.getByTestId('shape-track')).toHaveAttribute('data-selected', 'true');
   });
 });
+
+describe('SubtitleTimeline block text', () => {
+  it('shows the words without tags', () => {
+    const [cue] = DOC.cues;
+    render(
+      <SubtitleTimeline
+        cues={[{...cue, text: '{\\b1}굵게{\\b0}\\N둘째'}]}
+        duration={10}
+      />
+    );
+    expect(screen.getByTestId('timeline-cue')).toHaveTextContent('굵게 둘째');
+  });
+});
+
+describe('SubtitleTimeline shape drags', () => {
+  function renderLane(props: Partial<Parameters<typeof SubtitleTimeline>[0]> = {}) {
+    const handlers = {
+      onMoveShapeKeyframe: vi.fn(),
+      onShiftShapeTrack: vi.fn(),
+      onRemoveShapeKeyframe: vi.fn(),
+      onShapeDraft: vi.fn(),
+      onSelectShape: vi.fn(),
+      onSeek: vi.fn(),
+    };
+    render(
+      <SubtitleTimeline
+        cues={DOC.cues}
+        duration={10}
+        shapeTracks={[SHAPE]}
+        {...handlers}
+        {...props}
+      />
+    );
+    return handlers;
+  }
+
+  function drag(el: HTMLElement, from: number, to: number) {
+    fireEvent.pointerDown(el, {clientX: from, pointerId: 1, button: 0});
+    fireEvent.pointerMove(el, {clientX: (from + to) / 2, pointerId: 1});
+    fireEvent.pointerMove(el, {clientX: to, pointerId: 1});
+  }
+
+  it('moves a keyframe by dragging its diamond, drafting on the way', () => {
+    const handlers = renderLane();
+    const key = screen.getAllByTestId('shape-keyframe')[1];
+    // 20 px/s — 40px 왼쪽은 2초 앞이다.
+    drag(key, 200, 160);
+    expect(handlers.onShapeDraft).toHaveBeenLastCalledWith(
+      expect.objectContaining({id: SHAPE.id})
+    );
+    expect(screen.getAllByTestId('shape-keyframe')[1].style.left).toBe('80px');
+    fireEvent.pointerUp(key, {clientX: 160, pointerId: 1});
+
+    expect(handlers.onMoveShapeKeyframe).toHaveBeenCalledWith(SHAPE.id, 6, 4);
+    expect(handlers.onShapeDraft).toHaveBeenLastCalledWith(null);
+    // 끈 뒤의 click 은 누르기가 아니다.
+    fireEvent.click(key);
+    expect(handlers.onSeek).not.toHaveBeenCalled();
+  });
+
+  it('snaps a keyframe to a cue edge and stops at its neighbour', () => {
+    const handlers = renderLane();
+    const key = screen.getAllByTestId('shape-keyframe')[1];
+    // 6 - 0.9 = 5.1 → 둘째 줄의 끝(5초)에 붙는다.
+    drag(key, 200, 182);
+    fireEvent.pointerUp(key, {clientX: 182, pointerId: 1});
+    expect(handlers.onMoveShapeKeyframe).toHaveBeenLastCalledWith(SHAPE.id, 6, 5);
+
+    drag(key, 200, 0);
+    fireEvent.pointerUp(key, {clientX: 0, pointerId: 1});
+    expect(handlers.onMoveShapeKeyframe).toHaveBeenLastCalledWith(SHAPE.id, 6, 2.001);
+  });
+
+  it('shifts the whole track by dragging its bar', () => {
+    const handlers = renderLane();
+    const bar = screen.getByTestId('shape-track-bar');
+    drag(bar, 100, 120);
+    expect(bar).toHaveAttribute('data-dragging', 'true');
+    fireEvent.pointerUp(bar, {clientX: 120, pointerId: 1});
+    expect(handlers.onShiftShapeTrack).toHaveBeenCalledWith(SHAPE.id, 1);
+    expect(handlers.onMoveShapeKeyframe).not.toHaveBeenCalled();
+  });
+
+  it('treats a tiny move as a press', async () => {
+    const handlers = renderLane();
+    const bar = screen.getByTestId('shape-track-bar');
+    fireEvent.pointerDown(bar, {clientX: 100, pointerId: 1, button: 0});
+    fireEvent.pointerMove(bar, {clientX: 102, pointerId: 1});
+    fireEvent.pointerUp(bar, {clientX: 102, pointerId: 1});
+    fireEvent.click(bar);
+    expect(handlers.onShiftShapeTrack).not.toHaveBeenCalled();
+    expect(handlers.onShapeDraft).not.toHaveBeenCalled();
+    expect(handlers.onSelectShape).toHaveBeenCalledWith(SHAPE.id);
+  });
+
+  it('drops the drag on Escape', () => {
+    const handlers = renderLane();
+    const key = screen.getAllByTestId('shape-keyframe')[1];
+    drag(key, 200, 160);
+    fireEvent.keyDown(window, {key: 'Escape'});
+    expect(handlers.onShapeDraft).toHaveBeenLastCalledWith(null);
+    expect(screen.getAllByTestId('shape-keyframe')[1].style.left).toBe('120px');
+    fireEvent.pointerUp(key, {clientX: 160, pointerId: 1});
+    expect(handlers.onMoveShapeKeyframe).not.toHaveBeenCalled();
+  });
+
+  it('moves a focused diamond with the arrows and deletes it', () => {
+    const handlers = renderLane();
+    const key = screen.getAllByTestId('shape-keyframe')[1];
+    key.focus();
+    fireEvent.keyDown(key, {key: 'ArrowLeft'});
+    fireEvent.keyDown(key, {key: 'ArrowRight', shiftKey: true});
+    fireEvent.keyDown(key, {key: 'Delete'});
+    const moves = handlers.onMoveShapeKeyframe.mock.calls;
+    expect(moves[0][2]).toBeCloseTo(5.9);
+    expect(moves[1][2]).toBe(7);
+    expect(handlers.onRemoveShapeKeyframe).toHaveBeenCalledWith(SHAPE.id, 6);
+  });
+
+  it('keeps the last keyframe and does not drag when read-only', () => {
+    const lone = {...SHAPE, keyframes: [SHAPE.keyframes[0]]};
+    const handlers = renderLane({shapeTracks: [lone], readOnly: true});
+    const key = screen.getByTestId('shape-keyframe');
+    drag(key, 40, 80);
+    fireEvent.pointerUp(key, {clientX: 80, pointerId: 1});
+    fireEvent.keyDown(key, {key: 'Delete'});
+    expect(handlers.onMoveShapeKeyframe).not.toHaveBeenCalled();
+    expect(handlers.onRemoveShapeKeyframe).not.toHaveBeenCalled();
+  });
+});

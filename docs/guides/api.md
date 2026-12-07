@@ -146,6 +146,9 @@ Shift+Z · F · H · I, `?` · `[` · `]`)와 겹치면 편집기 것이 이긴�
 편집기의 상태는 모듈 수준의 스토어(`useSubtitleEditor`, zustand + zundo) 하나에 있다. 한 페이지에 `SubtitleEditor` 를
 둘 그리면 같은 상태를 나눠 쓴다. host 가 편집 중인 글을 직접 읽어야 하면 `useSubtitleEditor.getState()` 와
 `currentAssText` · `currentShapesText` · `isDirty` 를 쓴다(데모의 내보내기가 이렇게 한다).
+스토어의 동작 하나가 되돌리기 한 걸음이다. 도형 트랙은 `addShapeTrack` · `updateShapeTrack` · `removeShapeTrack` ·
+`putShapeKeyframe` · `removeShapeKeyframe` · `moveShapeKeyframe`(키프레임 하나의 시각, 이웃을 넘지 못한다) ·
+`shiftShapeTrack`(트랙 전체, 0초 아래로 가지 못한다)으로 고친다.
 
 ## 자막만 그리기
 
@@ -236,7 +239,7 @@ jassub 는 워커 안에서 WebAssembly 를 돌리고, 워커 · wasm 파일은 
 | ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 문서  | `parseAssDocument` · `serializeAssDocument` · `emptyAssDocument` · `createEmptyAssText` · `createCue` · `sortCues` · `playResolution`                                       |
 | 변환  | `detectSubtitleFormat` · `convertToAss` · `parseSrtCues` · `parseVttCues` · `cuesToAss` · `formatAssTime` · `parseAssTimeInput`                                             |
-| 도형  | `createShapeTrack` · `putKeyframe` · `removeKeyframe` · `interpolateShape` · `keyframeShapeAt` · `shapeToDrawing`                                                           |
+| 도형  | `createShapeTrack` · `putKeyframe` · `removeKeyframe` · `moveKeyframe` · `shiftTrack` · `keyframeRange` · `interpolateShape` · `keyframeShapeAt` · `shapeToDrawing`         |
 | 굽기  | `rebakeDocument` · `bakeShapeTracks` · `stripBakedCues` · `isBakedCue` · `toSidecar` · `fromSidecar`                                                                        |
 | 목록  | `rowWindow` · `rowTop` · `scrollTopForRow` — 가상 스크롤. 높이가 다른 행 하나(`expanded`, 펼친 줄)를 받는다                                                                 |
 | 찾기  | `findMatches` · `replaceAll` · `nextMatch` · `matchRanges`(글 하나에서 맞은 자리 모두)                                                                                      |

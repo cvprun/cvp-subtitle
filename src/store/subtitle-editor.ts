@@ -13,7 +13,13 @@ import {
   type AssStyle,
   type NewCueInput,
 } from '@/lib/document';
-import {putKeyframe, removeKeyframe, type ShapeTrack} from '@/lib/shapes';
+import {
+  moveKeyframe,
+  putKeyframe,
+  removeKeyframe,
+  shiftTrack,
+  type ShapeTrack,
+} from '@/lib/shapes';
 import {MIN_CUE_SECONDS} from '@/lib/timeline';
 
 /** 시간 이동이 건드릴 끝. 시작만·끝만 밀면 길이가 바뀐다. */
@@ -109,6 +115,10 @@ export interface SubtitleEditorState {
     points: {x: number; y: number}[]
   ) => void;
   removeShapeKeyframe: (id: string, timeSeconds: number) => void;
+  /** 키프레임 하나의 시각을 옮긴다(이웃을 넘지 못한다). 되돌리기 한 걸음이다. */
+  moveShapeKeyframe: (id: string, fromSeconds: number, toSeconds: number) => void;
+  /** 트랙의 모든 키프레임을 함께 옮긴다(0초 아래로 가지 못한다). 되돌리기 한 걸음이다. */
+  shiftShapeTrack: (id: string, deltaSeconds: number) => void;
 
   markSaved: (text: string, shapes: string) => void;
 }
@@ -486,6 +496,24 @@ export const useSubtitleEditor = create<SubtitleEditorState>()(
         const tracks = shapeTracks.map(track =>
           track.id === id ? removeKeyframe(track, timeSeconds) : track
         );
+        set({shapeTracks: tracks, doc: doc ? rebakeDocument(doc, tracks) : doc});
+      },
+
+      moveShapeKeyframe: (id, fromSeconds, toSeconds) => {
+        const {doc, shapeTracks} = get();
+        const tracks = shapeTracks.map(track =>
+          track.id === id ? moveKeyframe(track, fromSeconds, toSeconds) : track
+        );
+        if (tracks.every((track, index) => track === shapeTracks[index])) return;
+        set({shapeTracks: tracks, doc: doc ? rebakeDocument(doc, tracks) : doc});
+      },
+
+      shiftShapeTrack: (id, deltaSeconds) => {
+        const {doc, shapeTracks} = get();
+        const tracks = shapeTracks.map(track =>
+          track.id === id ? shiftTrack(track, deltaSeconds) : track
+        );
+        if (tracks.every((track, index) => track === shapeTracks[index])) return;
         set({shapeTracks: tracks, doc: doc ? rebakeDocument(doc, tracks) : doc});
       },
 

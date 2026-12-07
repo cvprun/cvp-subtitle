@@ -3,12 +3,15 @@ import {describe, expect, it} from 'vitest';
 import {
   createShapeTrack,
   interpolateShape,
+  keyframeRange,
   keyframeShapeAt,
+  moveKeyframe,
   putKeyframe,
   rectangleCorners,
   removeKeyframe,
   setVertexCount,
   shapeToDrawing,
+  shiftTrack,
   strokePath,
   trackSpan,
   type ShapeTrack,
@@ -244,5 +247,48 @@ describe('shapeToDrawing', () => {
     const result = shapeToDrawing('point', [{x: 50, y: 50}], 6);
     expect(result?.commands.match(/\bb /g)).toHaveLength(4);
     expect(result?.origin).toEqual({x: 44, y: 44});
+  });
+});
+
+describe('moving keyframes', () => {
+  const track = () =>
+    createShapeTrack('point', [{x: 0, y: 0}], 1, {
+      keyframes: [
+        {time: 1, points: [{x: 0, y: 0}]},
+        {time: 2, points: [{x: 10, y: 0}]},
+        {time: 3, points: [{x: 20, y: 0}]},
+      ],
+    });
+
+  it('keeps a keyframe between its neighbours', () => {
+    expect(keyframeRange(track(), 2)).toEqual({min: 1.001, max: 2.999});
+    expect(keyframeRange(track(), 1)).toEqual({min: 0, max: 1.999});
+    expect(keyframeRange(track(), 3).max).toBe(Infinity);
+  });
+
+  it('moves one keyframe and keeps its points', () => {
+    const moved = moveKeyframe(track(), 2, 2.5);
+    expect(moved.keyframes.map(frame => frame.time)).toEqual([1, 2.5, 3]);
+    expect(moved.keyframes[1].points).toEqual([{x: 10, y: 0}]);
+    // 이웃을 넘지 못한다.
+    expect(moveKeyframe(track(), 2, 5).keyframes.map(frame => frame.time)).toEqual([
+      1, 2.999, 3,
+    ]);
+    expect(moveKeyframe(track(), 1, -1).keyframes[0].time).toBe(0);
+  });
+
+  it('returns the same track for an unknown time or no move', () => {
+    const original = track();
+    expect(moveKeyframe(original, 9, 1)).toBe(original);
+    expect(moveKeyframe(original, 2, 2)).toBe(original);
+  });
+
+  it('shifts every keyframe but never before zero', () => {
+    expect(shiftTrack(track(), 0.5).keyframes.map(frame => frame.time)).toEqual([
+      1.5, 2.5, 3.5,
+    ]);
+    expect(shiftTrack(track(), -5).keyframes.map(frame => frame.time)).toEqual([
+      0, 1, 2,
+    ]);
   });
 });

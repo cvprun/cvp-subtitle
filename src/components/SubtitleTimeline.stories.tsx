@@ -2,7 +2,14 @@ import {useState} from 'react';
 
 import {parseAssDocument, sortCues} from '@/lib/document';
 import type {AssCue} from '@/lib/document';
-import {createShapeTrack, putKeyframe, type ShapeTrack} from '@/lib/shapes';
+import {
+  createShapeTrack,
+  moveKeyframe,
+  putKeyframe,
+  removeKeyframe,
+  shiftTrack,
+  type ShapeTrack,
+} from '@/lib/shapes';
 
 import SubtitleTimeline from '@/components/SubtitleTimeline';
 
@@ -62,6 +69,9 @@ function TimelineHarness({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [shapeId, setShapeId] = useState<string | null>(null);
   const [playhead, setPlayhead] = useState(currentTime);
+  const [tracks, setTracks] = useState<ShapeTrack[]>(SHAPES);
+  const change = (id: string, edit: (track: ShapeTrack) => ShapeTrack) =>
+    setTracks(list => list.map(track => (track.id === id ? edit(track) : track)));
 
   return (
     <div className="w-[760px] overflow-hidden rounded-md border">
@@ -77,9 +87,14 @@ function TimelineHarness({
             sortCues(list.map(cue => (cue.id === id ? {...cue, ...times} : cue)))
           )
         }
-        shapeTracks={withShapes ? SHAPES : undefined}
+        shapeTracks={withShapes ? tracks : undefined}
         selectedShapeId={shapeId}
         onSelectShape={setShapeId}
+        onMoveShapeKeyframe={(id, from, to) =>
+          change(id, t => moveKeyframe(t, from, to))
+        }
+        onShiftShapeTrack={(id, delta) => change(id, t => shiftTrack(t, delta))}
+        onRemoveShapeKeyframe={(id, time) => change(id, t => removeKeyframe(t, time))}
       />
     </div>
   );
@@ -101,7 +116,10 @@ export const WithPlayhead: Story = {
   args: {currentTime: 5},
 };
 
-/** 자막 레인 아래 도형 레인: 막대는 첫 키프레임부터 끝 키프레임까지, ◆ 는 키프레임마다. */
+/**
+ * 자막 레인 아래 도형 레인: 막대는 첫 키프레임부터 끝 키프레임까지, ◆ 는 키프레임마다. ◆ 를 끌면 그 키프레임이, 막대를
+ * 끌면 트랙 전체가 옮겨진다(Esc 로 물린다). ◆ 에 초점을 두고 ← · → 로 옮기고 Delete 로 지운다.
+ */
 export const WithShapes: Story = {
   args: {currentTime: 5, withShapes: true},
 };

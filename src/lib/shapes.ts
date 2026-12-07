@@ -362,3 +362,60 @@ export function setVertexCount(track: ShapeTrack, count: number): ShapeTrack {
     }),
   };
 }
+
+/** 키프레임 사이의 가장 작은 틈(초). 같은 시각의 키프레임 둘은 하나로 덮인다. */
+export const MIN_KEYFRAME_GAP = 0.001;
+
+/** 시각을 ms 단위로 맞춘다(끌기의 부동소수 찌꺼기를 걷는다). */
+function roundTime(seconds: number): number {
+  return Math.round(seconds * 1000) / 1000;
+}
+
+/** `timeSeconds` 의 키프레임이 갈 수 있는 범위. 이웃 키프레임을 넘지 못하고 0초 아래로 가지 못한다. */
+export function keyframeRange(
+  track: ShapeTrack,
+  timeSeconds: number
+): {min: number; max: number} {
+  const times = sortKeyframes(track.keyframes).map(frame => frame.time);
+  const index = times.findIndex(time => Math.abs(time - timeSeconds) <= 1e-6);
+  const before = index > 0 ? times[index - 1] : undefined;
+  const after = index >= 0 && index < times.length - 1 ? times[index + 1] : undefined;
+  return {
+    min: before === undefined ? 0 : before + MIN_KEYFRAME_GAP,
+    max: after === undefined ? Number.POSITIVE_INFINITY : after - MIN_KEYFRAME_GAP,
+  };
+}
+
+/** 키프레임 하나의 시각을 옮긴다. 정점은 그대로다. 이웃을 넘으면 그 앞에서 멈춘다. 없는 시각이면 그대로 돌려준다. */
+export function moveKeyframe(
+  track: ShapeTrack,
+  fromSeconds: number,
+  toSeconds: number
+): ShapeTrack {
+  const index = track.keyframes.findIndex(
+    frame => Math.abs(frame.time - fromSeconds) <= 1e-6
+  );
+  if (index < 0) return track;
+  const {min, max} = keyframeRange(track, fromSeconds);
+  const time = roundTime(Math.min(max, Math.max(min, toSeconds)));
+  if (time === track.keyframes[index].time) return track;
+  const keyframes = track.keyframes.map((frame, at) =>
+    at === index ? {...frame, time} : frame
+  );
+  return {...track, keyframes: sortKeyframes(keyframes)};
+}
+
+/** 트랙의 모든 키프레임을 함께 옮긴다. 첫 키프레임이 0초 아래로 가지 못한다. */
+export function shiftTrack(track: ShapeTrack, deltaSeconds: number): ShapeTrack {
+  const span = trackSpan(track);
+  if (!span) return track;
+  const delta = Math.max(deltaSeconds, -span.start);
+  if (delta === 0) return track;
+  return {
+    ...track,
+    keyframes: track.keyframes.map(frame => ({
+      ...frame,
+      time: roundTime(frame.time + delta),
+    })),
+  };
+}

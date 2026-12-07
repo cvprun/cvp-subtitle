@@ -5,8 +5,11 @@ import type {AssCue} from '@/lib/document';
 import {
   assignLanes,
   computeDrag,
+  computeKeyframeDrag,
+  computeTrackShift,
   laneCount,
   MIN_CUE_SECONDS,
+  shapeSnapTargets,
   snapSeconds,
   snapTargetsFor,
   tickStep,
@@ -155,5 +158,63 @@ describe('computeDrag', () => {
       snapTolerance: 0.1,
     });
     expect(result.end).toBe(5.1);
+  });
+});
+
+describe('shape lane drags', () => {
+  const tracks = [
+    {
+      id: 'a',
+      kind: 'point' as const,
+      name: 'a',
+      color: '#ff0000',
+      opacity: 1,
+      strokeWidth: 4,
+      stepMs: 100,
+      layer: 0,
+      keyframes: [
+        {time: 1, points: [{x: 0, y: 0}]},
+        {time: 2, points: [{x: 0, y: 0}]},
+      ],
+    },
+    {
+      id: 'b',
+      kind: 'point' as const,
+      name: 'b',
+      color: '#00ff00',
+      opacity: 1,
+      strokeWidth: 4,
+      stepMs: 100,
+      layer: 0,
+      keyframes: [{time: 5, points: [{x: 0, y: 0}]}],
+    },
+  ];
+  const cues = [{start: 0.5, end: 1.5}];
+
+  it('snaps to cues, the playhead and other keyframes', () => {
+    expect(shapeSnapTargets(cues, tracks, {trackId: 'a', time: 1}, 3)).toEqual([
+      0.5, 1.5, 2, 5, 3,
+    ]);
+    // 트랙 전체를 끌 때는 그 트랙의 키프레임이 빠진다.
+    expect(shapeSnapTargets(cues, tracks, {trackId: 'a'})).toEqual([0.5, 1.5, 5]);
+  });
+
+  it('drags a keyframe with snapping inside its range', () => {
+    expect(computeKeyframeDrag(1, 0.45, {snapTargets: [1.5], snapTolerance: 0.1})).toBe(
+      1.5
+    );
+    expect(computeKeyframeDrag(1, 2, {max: 1.999})).toBe(1.999);
+    expect(computeKeyframeDrag(1, -3)).toBe(0);
+  });
+
+  it('shifts a track by snapping whichever end is closer', () => {
+    const span = {start: 1, end: 2};
+    expect(
+      computeTrackShift(span, 0.48, {snapTargets: [1.5], snapTolerance: 0.1})
+    ).toBeCloseTo(0.5);
+    expect(
+      computeTrackShift(span, 2.97, {snapTargets: [5], snapTolerance: 0.1})
+    ).toBeCloseTo(3);
+    expect(computeTrackShift(span, -4)).toBe(-1);
   });
 });

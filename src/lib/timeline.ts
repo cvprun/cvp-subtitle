@@ -6,6 +6,7 @@
  */
 
 import type {AssCue} from '@/lib/document';
+import type {ShapeTrack} from '@/lib/shapes';
 
 /** 큐가 가질 수 있는 최소 길이(초). 0 길이 큐는 libass 가 그리지 않는다. */
 export const MIN_CUE_SECONDS = 0.1;
@@ -166,4 +167,77 @@ export function snapTargetsFor(
     targets.push(playhead);
   }
   return targets;
+}
+
+// ── 도형 레인 끌기 ──────────────────────────────────────────────────────────────
+
+/** 이만큼(px) 움직이기 전의 끌기는 누르기(선택)로 본다. */
+export const DRAG_THRESHOLD_PX = 3;
+
+/** 도형 끌기의 붙임 후보: 자막의 시작과 끝 · 재생 위치 · 다른 키프레임. */
+export function shapeSnapTargets(
+  cues: Pick<AssCue, 'start' | 'end'>[],
+  tracks: ShapeTrack[],
+  exclude: {trackId: string; time?: number},
+  playhead?: number
+): number[] {
+  const targets: number[] = [];
+  for (const cue of cues) targets.push(cue.start, cue.end);
+  for (const track of tracks) {
+    // 트랙을 통째로 끌면 그 트랙의 키프레임은 함께 움직이므로 후보가 아니다.
+    if (track.id === exclude.trackId && exclude.time === undefined) continue;
+    for (const frame of track.keyframes) {
+      if (
+        track.id === exclude.trackId &&
+        exclude.time !== undefined &&
+        Math.abs(frame.time - exclude.time) <= 1e-6
+      ) {
+        continue;
+      }
+      targets.push(frame.time);
+    }
+  }
+  if (playhead !== undefined) targets.push(playhead);
+  return targets;
+}
+
+/** 키프레임 하나를 끈 결과 시각. 붙인 뒤 `min` · `max`(이웃 키프레임) 안에 둔다. */
+export function computeKeyframeDrag(
+  time: number,
+  deltaSeconds: number,
+  opts: {
+    snapTargets?: number[];
+    snapTolerance?: number;
+    min?: number;
+    max?: number;
+  } = {}
+): number {
+  const {snapTargets = [], snapTolerance = 0, min = 0, max = Infinity} = opts;
+  const moved = snapSeconds(time + deltaSeconds, snapTargets, snapTolerance);
+  return Math.min(max, Math.max(min, moved));
+}
+
+/**
+ * 트랙을 통째로 끈 결과 이동량(초). 시작이나 끝 가운데 붙임 후보에 더 가까운 쪽을 붙이고, 시작이 0초 아래로 가지
+ * 않게 한다.
+ */
+export function computeTrackShift(
+  span: {start: number; end: number},
+  deltaSeconds: number,
+  opts: {snapTargets?: number[]; snapTolerance?: number} = {}
+): number {
+  const {snapTargets = [], snapTolerance = 0} = opts;
+  let delta = deltaSeconds;
+  const start = span.start + deltaSeconds;
+  const end = span.end + deltaSeconds;
+  const snappedStart = snapSeconds(start, snapTargets, snapTolerance);
+  const snappedEnd = snapSeconds(end, snapTargets, snapTolerance);
+  const byStart = snappedStart - start;
+  const byEnd = snappedEnd - end;
+  if (byStart !== 0 || byEnd !== 0) {
+    if (byStart === 0) delta += byEnd;
+    else if (byEnd === 0) delta += byStart;
+    else delta += Math.abs(byStart) <= Math.abs(byEnd) ? byStart : byEnd;
+  }
+  return Math.max(delta, -span.start);
 }

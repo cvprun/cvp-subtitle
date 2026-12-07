@@ -411,6 +411,24 @@ describe('shape tracks', () => {
     expect(store().shapeTracks[0].keyframes.map(f => f.time)).toEqual([0, 2]);
   });
 
+  it('moves a keyframe and shifts a whole track, one undo step each', () => {
+    store().addShapeTrack(box());
+    const id = store().shapeTracks[0].id;
+    const times = () => store().shapeTracks[0].keyframes.map(f => f.time);
+
+    store().moveShapeKeyframe(id, 2, 1.5);
+    expect(times()).toEqual([0, 1.5]);
+    store().shiftShapeTrack(id, 0.5);
+    expect(times()).toEqual([0.5, 2]);
+    // 구운 자막도 따라 옮겨진다.
+    expect(store().doc!.cues.filter(isBakedCue)[0].start).toBeCloseTo(0.5);
+
+    useSubtitleEditor.temporal.getState().undo();
+    expect(times()).toEqual([0, 1.5]);
+    useSubtitleEditor.temporal.getState().undo();
+    expect(times()).toEqual([0, 2]);
+  });
+
   it('counts a shape edit as dirty and undoes it', () => {
     expect(isDirty(store())).toBe(false);
     store().addShapeTrack(box());
