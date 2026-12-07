@@ -5,6 +5,7 @@ import {describe, expect, it, vi} from 'vitest';
 import {createCue, parseAssDocument} from '@/lib/document';
 import type {AssCue} from '@/lib/document';
 
+import {cueTextValue, selectCueText} from '@/test/cue-text';
 import CueList from '@/components/CueList';
 
 const DOC = parseAssDocument(`[Script Info]
@@ -175,7 +176,7 @@ describe('CueList', () => {
 
   it('opens the active row for editing', () => {
     render(<CueList cues={CUES} selectedIds={[CUES[1].id]} activeId={CUES[1].id} />);
-    expect(screen.getByTestId('cue-text-editor')).toHaveValue('둘째 줄');
+    expect(cueTextValue()).toBe('둘째 줄');
     // 펼친 줄 밖의 줄은 미리보기 글자다.
     expect(screen.getAllByTestId('cue-text')).toHaveLength(2);
   });
@@ -358,28 +359,29 @@ describe('CueList text editing', () => {
     render(
       <CueList cues={[CUE]} selectedIds={[CUE.id]} activeId={CUE.id} {...props} />
     );
-    return screen.getByTestId('cue-text-editor') as HTMLTextAreaElement;
+    return screen.getByTestId('cue-text-editor');
   }
 
   it('wraps the selected text in a toggle tag', async () => {
     const onChange = vi.fn();
-    const textarea = open({onChange});
-    textarea.setSelectionRange(0, 2);
+    open({onChange});
+    selectCueText(0, 2);
     await userEvent.click(screen.getByTestId('cue-tag-b'));
     expect(onChange).toHaveBeenCalledWith({text: '{\\b1}첫 {\\b0}줄'});
   });
 
   it('inserts a toggle tag at the cursor with nothing selected', async () => {
     const onChange = vi.fn();
-    const textarea = open({onChange});
-    textarea.setSelectionRange(0, 0);
+    open({onChange});
+    selectCueText(0);
     await userEvent.click(screen.getByTestId('cue-tag-i'));
     expect(onChange).toHaveBeenCalledWith({text: '{\\i1}첫 줄'});
   });
 
   it('inserts a colour tag in ASS byte order', () => {
     const onChange = vi.fn();
-    open({onChange}).setSelectionRange(0, 0);
+    open({onChange});
+    selectCueText(0);
     // 빨강은 ASS 에서 &H0000FF& 다 — 바이트가 BGR 순서다.
     fireEvent.change(screen.getByTestId('cue-tag-color-1'), {
       target: {value: '#ff0000'},
@@ -389,7 +391,8 @@ describe('CueList text editing', () => {
 
   it('keeps the rarer tags behind the more button', async () => {
     const onChange = vi.fn();
-    open({onChange}).setSelectionRange(0, 0);
+    open({onChange});
+    selectCueText(0);
     expect(screen.queryByTestId('cue-tag-size')).toBeNull();
 
     await userEvent.click(screen.getByTestId('cue-tag-more'));
@@ -401,7 +404,8 @@ describe('CueList text editing', () => {
 
   it('inserts a font size tag on enter', async () => {
     const onChange = vi.fn();
-    open({onChange}).setSelectionRange(0, 0);
+    open({onChange});
+    selectCueText(0);
     await userEvent.click(screen.getByTestId('cue-tag-more'));
     await userEvent.type(await screen.findByTestId('cue-tag-size'), '72{Enter}');
     expect(onChange).toHaveBeenLastCalledWith({text: '{\\fs72}첫 줄'});
@@ -409,9 +413,8 @@ describe('CueList text editing', () => {
 
   it('inserts a hard break on shift plus enter', async () => {
     const onChange = vi.fn();
-    const textarea = open({onChange});
-    textarea.focus();
-    textarea.setSelectionRange(2, 2);
+    open({onChange});
+    selectCueText(2);
     await userEvent.keyboard('{Shift>}{Enter}{/Shift}');
     expect(onChange).toHaveBeenCalledWith({text: '첫 \\N줄'});
   });
@@ -433,7 +436,10 @@ describe('CueList text editing', () => {
 
   it('locks the text and the toolbar when read-only', () => {
     open({readOnly: true});
-    expect(screen.getByTestId('cue-text-editor')).toBeDisabled();
+    expect(screen.getByTestId('cue-text-editor')).toHaveAttribute(
+      'contenteditable',
+      'false'
+    );
     expect(screen.getByTestId('cue-tag-b')).toBeDisabled();
   });
 

@@ -216,14 +216,14 @@ void i18n.use(initReactI18next).init({
 jassub 는 워커 안에서 WebAssembly 를 돌리고, 워커 · wasm 파일은 소비자의 번들러가 낸다(`new URL(…, import.meta.url)`).
 엄격한 CSP 를 쓰면 아래가 필요하다(데모의 `public/_headers` 와 같다).
 
-| 지시문        | 값                                        | 까닭                              |
-| ------------- | ----------------------------------------- | --------------------------------- |
-| `script-src`  | `'self' 'wasm-unsafe-eval'`               | libass 의 WebAssembly             |
-| `worker-src`  | `'self' blob:`                            | jassub 의 워커                    |
-| `connect-src` | `'self' blob: data:` + 글꼴 · 자막의 출처 | 워커가 wasm · 글꼴을 `fetch` 한다 |
-| `media-src`   | `'self' blob:` + 동영상의 출처            | object URL · 원격 동영상          |
-| `style-src`   | `'self' 'unsafe-inline'`                  | Radix · Konva 의 인라인 스타일    |
-| `img-src`     | `'self' blob: data:`                      | 캔버스 · 아이콘                   |
+| 지시문        | 값                                        | 까닭                                        |
+| ------------- | ----------------------------------------- | ------------------------------------------- |
+| `script-src`  | `'self' 'wasm-unsafe-eval'`               | libass 의 WebAssembly                       |
+| `worker-src`  | `'self' blob:`                            | jassub 의 워커                              |
+| `connect-src` | `'self' blob: data:` + 글꼴 · 자막의 출처 | 워커가 wasm · 글꼴을 `fetch` 한다           |
+| `media-src`   | `'self' blob:` + 동영상의 출처            | object URL · 원격 동영상                    |
+| `style-src`   | `'self' 'unsafe-inline'`                  | Radix · Konva · CodeMirror 의 인라인 스타일 |
+| `img-src`     | `'self' blob: data:`                      | 캔버스 · 아이콘                             |
 
 `pack:check` 의 브라우저 스모크가 tarball 을 설치한 소비자 프로젝트를 이 CSP 로 띄워 워커 · wasm · 글꼴이 막히지 않는지
 본다(`docs/guides/publishing.md`).
@@ -232,15 +232,16 @@ jassub 는 워커 안에서 WebAssembly 를 돌리고, 워커 · wasm 파일은 
 
 `@cvprun/subtitle/core` 의 주요 함수:
 
-| 무리  | 함수                                                                                                                                  |
-| ----- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| 문서  | `parseAssDocument` · `serializeAssDocument` · `emptyAssDocument` · `createEmptyAssText` · `createCue` · `sortCues` · `playResolution` |
-| 변환  | `detectSubtitleFormat` · `convertToAss` · `parseSrtCues` · `parseVttCues` · `cuesToAss` · `formatAssTime` · `parseAssTimeInput`       |
-| 도형  | `createShapeTrack` · `putKeyframe` · `removeKeyframe` · `interpolateShape` · `keyframeShapeAt` · `shapeToDrawing`                     |
-| 굽기  | `rebakeDocument` · `bakeShapeTracks` · `stripBakedCues` · `isBakedCue` · `toSidecar` · `fromSidecar`                                  |
-| 목록  | `rowWindow` · `rowTop` · `scrollTopForRow` — 가상 스크롤. 높이가 다른 행 하나(`expanded`, 펼친 줄)를 받는다                           |
-| 찾기  | `findMatches` · `replaceAll` · `nextMatch` · `matchRanges`(글 하나에서 맞은 자리 모두)                                                |
-| 그 밖 | 타임라인 · 태그 · 색 · 읽기 속도(CPS) · 무대 좌표                                                                                     |
+| 무리  | 함수                                                                                                                                                                        |
+| ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 문서  | `parseAssDocument` · `serializeAssDocument` · `emptyAssDocument` · `createEmptyAssText` · `createCue` · `sortCues` · `playResolution`                                       |
+| 변환  | `detectSubtitleFormat` · `convertToAss` · `parseSrtCues` · `parseVttCues` · `cuesToAss` · `formatAssTime` · `parseAssTimeInput`                                             |
+| 도형  | `createShapeTrack` · `putKeyframe` · `removeKeyframe` · `interpolateShape` · `keyframeShapeAt` · `shapeToDrawing`                                                           |
+| 굽기  | `rebakeDocument` · `bakeShapeTracks` · `stripBakedCues` · `isBakedCue` · `toSidecar` · `fromSidecar`                                                                        |
+| 목록  | `rowWindow` · `rowTop` · `scrollTopForRow` — 가상 스크롤. 높이가 다른 행 하나(`expanded`, 펼친 줄)를 받는다                                                                 |
+| 찾기  | `findMatches` · `replaceAll` · `nextMatch` · `matchRanges`(글 하나에서 맞은 자리 모두)                                                                                      |
+| 태그  | `insertTag` · `wrapTag` · `toggleTag` · `visibleText` · `tokenizeCueText`(글 · 블록 · 줄바꿈 조각) · `parseTagBlock`(블록 안 태그의 뜻) · `toEditorText` · `fromEditorText` |
+| 그 밖 | 타임라인 · 색 · 읽기 속도(CPS) · 무대 좌표                                                                                                                                  |
 
 서버에서 받은 SRT 를 ASS 로 바꿔 저장하는 일, 도형 파일을 ASS 에 다시 굽는 일은 `core` 만으로 된다.
 

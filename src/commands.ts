@@ -149,6 +149,8 @@ export function isTypingTarget(target: EventTarget | null): boolean {
     tag === 'INPUT' ||
     tag === 'TEXTAREA' ||
     tag === 'SELECT' ||
-    el.isContentEditable === true
+    el.isContentEditable === true ||
+    // jsdom 은 isContentEditable 을 모른다 — 글 상자(CodeMirror)의 속성을 직접 본다.
+    !!el.closest?.('[contenteditable="true"]')
   );
 }

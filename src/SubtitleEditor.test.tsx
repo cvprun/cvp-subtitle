@@ -5,6 +5,7 @@ import {afterAll, beforeAll, beforeEach, describe, expect, it, vi} from 'vitest'
 
 import {fromSidecar, toSidecar} from '@/lib/bake';
 import type {ShapeTrack} from '@/lib/shapes';
+import {cueTextValue, selectCueText, typeCueText} from '@/test/cue-text';
 import SubtitleEditor, {
   type SubtitleEditorProps,
   type SubtitleEditorSavePayload,
@@ -68,7 +69,7 @@ function pressRow(rowIndex = 0, init: PointerEventInit = {}) {
 /** 목록에서 한 줄을 고르고 펼친 줄의 글 상자에 글자를 넣는다. */
 async function typeIntoCue(text: string, rowIndex = 0) {
   pressRow(rowIndex);
-  await userEvent.type(await screen.findByTestId('cue-text-editor'), text);
+  await typeCueText(await screen.findByTestId('cue-text-editor'), text);
 }
 
 /** 한 행의 시작·끝. 목록은 시간을 입력이 아니라 글자로 보여 준다. */
@@ -200,6 +201,24 @@ describe('SubtitleEditor', () => {
     await waitFor(() => expect(screen.getByTestId('subtitle-save')).toBeDisabled());
   });
 
+  it('keeps tags and their places when only the words are edited', async () => {
+    fixture.ass = SOURCE.replace('첫 줄', '{\\b1}굵게{\\b0}, {\\pos(24,300)}글');
+    renderEditor();
+    await screen.findByTestId('event-grid');
+
+    pressRow();
+    const editor = await screen.findByTestId('cue-text-editor');
+    // 태그는 칩으로 접혀 보인다.
+    expect(within(editor).getAllByTestId('cue-text-chip')).toHaveLength(3);
+    await typeCueText(editor, '자');
+    await userEvent.click(screen.getByTestId('subtitle-save'));
+
+    await waitFor(() => expect(onSave).toHaveBeenCalled());
+    expect(onSave.mock.calls[0][0].ass).toContain(
+      ',{\\b1}굵게{\\b0}, {\\pos(24,300)}글자'
+    );
+  });
+
   it('surfaces a save failure and stays dirty', async () => {
     onSave.mockRejectedValue(new Error('Insufficient permissions'));
     renderEditor();
@@ -219,14 +238,10 @@ describe('SubtitleEditor', () => {
     await screen.findByTestId('event-grid');
 
     await typeIntoCue('!');
-    await waitFor(() =>
-      expect(screen.getByTestId('cue-text-editor')).toHaveValue('첫 줄!')
-    );
+    await waitFor(() => expect(cueTextValue()).toBe('첫 줄!'));
 
     await userEvent.click(screen.getByTestId('subtitle-undo'));
-    await waitFor(() =>
-      expect(screen.getByTestId('cue-text-editor')).toHaveValue('첫 줄')
-    );
+    await waitFor(() => expect(cueTextValue()).toBe('첫 줄'));
   });
 
   it('feeds the edited document to the preview player', async () => {
@@ -363,7 +378,7 @@ describe('SubtitleEditor inspector', () => {
     expect(screen.getByTestId('inspector-empty')).toBeInTheDocument();
 
     pressRow();
-    expect(await screen.findByTestId('cue-text-editor')).toHaveValue('첫 줄');
+    expect(cueTextValue(await screen.findByTestId('cue-text-editor'))).toBe('첫 줄');
     expect(screen.getByTestId('cue-start')).toHaveValue('0:00:01.00');
   });
 
@@ -393,9 +408,7 @@ describe('SubtitleEditor inspector', () => {
     await screen.findByTestId('event-grid');
 
     pressRow(1);
-    await waitFor(() =>
-      expect(screen.getByTestId('cue-text-editor')).toHaveValue('둘째 줄')
-    );
+    await waitFor(() => expect(cueTextValue()).toBe('둘째 줄'));
   });
 
   it('writes an edit straight into the preview document', async () => {
@@ -410,7 +423,7 @@ describe('SubtitleEditor inspector', () => {
       )
     );
     // 펼친 줄의 글 상자도 같은 글자를 보여 준다.
-    expect(screen.getByTestId('cue-text-editor')).toHaveValue('첫 줄!');
+    expect(cueTextValue()).toBe('첫 줄!');
   });
 
   it('moves to the next row on enter', async () => {
@@ -423,9 +436,7 @@ describe('SubtitleEditor inspector', () => {
     textarea.focus();
     await userEvent.keyboard('{Enter}');
 
-    await waitFor(() =>
-      expect(screen.getByTestId('cue-text-editor')).toHaveValue('둘째 줄')
-    );
+    await waitFor(() => expect(cueTextValue()).toBe('둘째 줄'));
   });
 
   it('adds a row when enter runs off the end', async () => {
@@ -447,15 +458,10 @@ describe('SubtitleEditor inspector', () => {
     await screen.findByTestId('event-grid');
 
     pressRow();
-    const textarea = (await screen.findByTestId(
-      'cue-text-editor'
-    )) as HTMLTextAreaElement;
-    textarea.setSelectionRange(0, 2);
+    selectCueText(0, 2, await screen.findByTestId('cue-text-editor'));
     await userEvent.click(screen.getByTestId('cue-tag-b'));
 
-    await waitFor(() =>
-      expect(screen.getByTestId('cue-text-editor')).toHaveValue('{\\b1}첫 {\\b0}줄')
-    );
+    await waitFor(() => expect(cueTextValue()).toBe('{\\b1}첫 {\\b0}줄'));
   });
 });
 
@@ -758,7 +764,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     await userEvent.click(screen.getByTestId('cue-add'));
     await waitFor(() => expect(screen.getAllByTestId('event-row')).toHaveLength(1));
 
-    await userEvent.type(screen.getByTestId('cue-text-editor'), '첫 자막');
+    await typeCueText(screen.getByTestId('cue-text-editor'), '첫 자막');
     await userEvent.click(await screen.findByTestId('subtitle-save'));
 
     await waitFor(() => expect(onSave).toHaveBeenCalled());
@@ -1039,9 +1045,7 @@ describe('SubtitleEditor host contract', () => {
   it('reloads when the document key changes', async () => {
     const view = renderEditor();
     await typeIntoCue('!');
-    await waitFor(() =>
-      expect(screen.getByTestId('cue-text-editor')).toHaveValue('첫 줄!')
-    );
+    await waitFor(() => expect(cueTextValue()).toBe('첫 줄!'));
 
     view.rerender(
       <SubtitleEditor {...editorProps({documentKey: 's2', initialAss: OTHER})} />
@@ -1058,12 +1062,10 @@ describe('SubtitleEditor host contract', () => {
   it('keeps edits when the host passes new text for the same document', async () => {
     const view = renderEditor();
     await typeIntoCue('!');
-    await waitFor(() =>
-      expect(screen.getByTestId('cue-text-editor')).toHaveValue('첫 줄!')
-    );
+    await waitFor(() => expect(cueTextValue()).toBe('첫 줄!'));
 
     view.rerender(<SubtitleEditor {...editorProps({initialAss: OTHER})} />);
-    expect(screen.getByTestId('cue-text-editor')).toHaveValue('첫 줄!');
+    expect(cueTextValue()).toBe('첫 줄!');
   });
 
   it('reports the dirty state to the host and clears it on save', async () => {

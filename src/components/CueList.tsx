@@ -12,6 +12,7 @@ import {
 
 import {
   Bold,
+  Braces,
   Filter,
   Italic,
   MoreHorizontal,
@@ -21,6 +22,10 @@ import {
   Underline,
 } from 'lucide-react';
 
+import CueTextEditor, {
+  type CueTextChipLabels,
+  type CueTextEditorHandle,
+} from '@/components/CueTextEditor';
 import {formatAssTime} from '@/lib/convert';
 import {cpsLevel, cueCpsRounded, displayLength} from '@/lib/cps';
 import type {AssCue, AssCueKind, AssStyle} from '@/lib/document';
@@ -30,7 +35,6 @@ import {
   colorTag,
   fontSizeTag,
   fontTag,
-  insertBreak,
   insertTag,
   toggleTag,
   visibleText,
@@ -61,7 +65,6 @@ import {Input} from '@/ui/input';
 import {Label} from '@/ui/label';
 import NumberInput from '@/ui/NumberInput';
 import {Popover, PopoverContent, PopoverTrigger} from '@/ui/popover';
-import {Textarea} from '@/ui/textarea';
 
 export interface CueListLabels {
   add: string;
@@ -92,6 +95,7 @@ export interface CueListLabels {
   font: string;
   fontSize: string;
   outlineColor: string;
+  showTags: string;
   hint: string;
   characters: string;
   cps: string;
@@ -126,6 +130,7 @@ const DEFAULT_LABELS: CueListLabels = {
   font: 'Font name',
   fontSize: 'Font size',
   outlineColor: 'Outline colour',
+  showTags: 'Show tags',
   hint: 'Enter moves to the next row, Shift+Enter inserts a line break.',
   characters: 'chars',
   cps: 'CPS',
@@ -144,6 +149,8 @@ export interface CueListProps {
   /** 재생 위치(초). 지금 화면에 보이는 큐를 표시한다. */
   currentTime?: number;
   labels?: Partial<CueListLabels>;
+  /** 글 상자의 태그 칩 문구. */
+  chipLabels?: CueTextChipLabels;
   readOnly?: boolean;
   onSelect?: (id: string, mode: CueSelectMode) => void;
   onAdd?: () => void;
@@ -248,6 +255,7 @@ export default function CueList({
   activeId = null,
   currentTime = 0,
   labels,
+  chipLabels,
   readOnly = false,
   onSelect,
   onAdd,
@@ -265,6 +273,8 @@ export default function CueList({
 }: CueListProps) {
   const t = {...DEFAULT_LABELS, ...labels};
   const [fastOnly, setFastOnly] = useState(false);
+  // 태그 원문 보기. 줄을 옮겨도 이어지고, 저장하지 않는다.
+  const [showTags, setShowTags] = useState(false);
   const selected = new Set(selectedIds);
   const baseStyle = defaultStyleName(styles);
 
@@ -529,6 +539,9 @@ export default function CueList({
                       <ActiveCueEditor
                         cue={cue}
                         labels={t}
+                        chipLabels={chipLabels}
+                        showTags={showTags}
+                        onShowTagsChange={setShowTags}
                         readOnly={readOnly}
                         onChange={onChange}
                         onCommit={onCommit}
@@ -741,6 +754,9 @@ function RowMenu({
 function ActiveCueEditor({
   cue,
   labels: t,
+  chipLabels,
+  showTags,
+  onShowTagsChange,
   readOnly,
   onChange,
   onCommit,
@@ -748,59 +764,34 @@ function ActiveCueEditor({
 }: {
   cue: AssCue;
   labels: CueListLabels;
+  chipLabels?: CueTextChipLabels;
+  showTags: boolean;
+  onShowTagsChange: (show: boolean) => void;
   readOnly: boolean;
   onChange?: (patch: Partial<Omit<AssCue, 'id'>>) => void;
   onCommit?: () => void;
   onLeave: () => void;
 }) {
-  const textRef = useRef<HTMLTextAreaElement>(null);
+  const textRef = useRef<CueTextEditorHandle>(null);
   const cps = cueCpsRounded(cue);
   const level = cpsLevel(cps);
 
-  /** 태그 편집 결과를 문서에 반영하고 커서를 그 자리에 되돌린다. */
-  const applyEdit = useCallback(
-    (edit: TextEdit) => {
-      onChange?.({text: edit.value});
-      // 값이 리렌더로 돌아온 다음에 커서를 놓아야 브라우저가 끝으로 밀지 않는다.
-      requestAnimationFrame(() => {
-        const el = textRef.current;
-        if (!el) return;
-        el.focus();
-        el.setSelectionRange(edit.selectionStart, edit.selectionEnd);
-      });
-    },
-    [onChange]
-  );
-
+  /** 서식 막대의 결과(원문과 선택)를 글 상자에 넣는다. 글 상자가 `onChange` 로 올린다. */
   const withSelection = useCallback(
     (make: (value: string, start: number, end: number) => TextEdit) => {
-      const el = textRef.current;
-      if (!el || readOnly) return;
-      applyEdit(make(el.value, el.selectionStart, el.selectionEnd));
+      const editor = textRef.current;
+      if (!editor || readOnly) return;
+      const {start, end} = editor.selection();
+      editor.apply(make(cue.text, start, end));
     },
-    [applyEdit, readOnly]
+    [cue.text, readOnly]
   );
 
   const insert = (tag: string | null) => {
     if (tag) withSelection((value, start, end) => insertTag(value, start, end, tag));
   };
 
-  const handleTextKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      onLeave();
-      return;
-    }
-    // 한글을 조합하는 중의 Enter 는 조합을 마치는 키다.
-    if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
-    e.preventDefault();
-    if (e.shiftKey) {
-      // ASS 는 실제 개행을 담지 못한다 — 줄바꿈은 언제나 \N 이다.
-      withSelection(insertBreak);
-      return;
-    }
-    onCommit?.();
-  };
+  const handleText = useCallback((text: string) => onChange?.({text}), [onChange]);
 
   return (
     <div
@@ -862,7 +853,10 @@ function ActiveCueEditor({
                 data-testid="cue-tag-font"
                 className="h-8 text-xs"
                 onKeyDown={e => {
-                  if (e.key === 'Enter') insert(fontTag(e.currentTarget.value));
+                  if (e.key !== 'Enter') return;
+                  // 초점이 글 상자로 넘어가므로 Enter 가 거기서 줄바꿈이 되지 않게 막는다.
+                  e.preventDefault();
+                  insert(fontTag(e.currentTarget.value));
                 }}
               />
             </div>
@@ -877,9 +871,9 @@ function ActiveCueEditor({
                 data-testid="cue-tag-size"
                 className="h-8 text-xs"
                 onKeyDown={e => {
-                  if (e.key === 'Enter') {
-                    insert(fontSizeTag(Number(e.currentTarget.value)));
-                  }
+                  if (e.key !== 'Enter') return;
+                  e.preventDefault();
+                  insert(fontSizeTag(Number(e.currentTarget.value)));
                 }}
               />
             </div>
@@ -896,23 +890,35 @@ function ActiveCueEditor({
             </label>
           </PopoverContent>
         </Popover>
+        <Hint label={t.showTags}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="ml-auto h-7 w-7 data-[state=on]:bg-accent data-[state=on]:text-accent-foreground"
+            aria-label={t.showTags}
+            aria-pressed={showTags}
+            data-state={showTags ? 'on' : 'off'}
+            data-testid="cue-show-tags"
+            onClick={() => onShowTagsChange(!showTags)}
+          >
+            <Braces className="h-3.5 w-3.5" aria-hidden="true" />
+          </Button>
+        </Hint>
       </div>
 
-      <Textarea
+      <CueTextEditor
         ref={textRef}
         value={cue.text}
-        disabled={readOnly}
-        aria-label={t.text}
+        showRaw={showTags}
+        chipLabels={chipLabels}
+        readOnly={readOnly}
+        ariaLabel={t.text}
         title={t.hint}
-        spellCheck={false}
-        rows={3}
-        data-testid="cue-text-editor"
-        className={cn(
-          'min-h-[64px] resize-none bg-background font-mono text-sm',
-          cue.kind === 'comment' && 'italic text-muted-foreground'
-        )}
-        onChange={e => onChange?.({text: e.target.value})}
-        onKeyDown={handleTextKeyDown}
+        className={cn(cue.kind === 'comment' && 'italic text-muted-foreground')}
+        onChange={handleText}
+        onCommit={onCommit}
+        onLeave={onLeave}
       />
 
       <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">

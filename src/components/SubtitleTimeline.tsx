@@ -17,6 +17,7 @@ import {
   xToTime,
   type DragMode,
 } from '@/lib/timeline';
+import {visibleText} from '@/lib/tags';
 import {cn} from '@/ui/cn';
 
 export interface SubtitleTimelineLabels {
@@ -253,7 +254,7 @@ export default function SubtitleTimeline({
             const lane = lanes.get(cue.id) ?? 0;
             const resizable = !readOnly && width > HANDLE_PX * 3;
             return (
-              <Hint key={cue.id} label={cue.text}>
+              <Hint key={cue.id} label={visibleText(cue.text)}>
                 <div
                   data-testid="timeline-cue"
                   data-cue-id={cue.id}

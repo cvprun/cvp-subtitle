@@ -79,9 +79,9 @@ ESLint `no-restricted-imports` 가 편집 중에 알리고, `src/boundary.test.t
 
 ## 덩어리
 
-첫 화면(빈 화면)은 React(~220 kB) · 선택 상자(~120 kB) · 데모 코드(~200 kB)를 받는다. 편집기 화면(~215 kB) · 원문
-편집기(CodeMirror, ~400 kB) · 도형 캔버스(Konva, ~330 kB) · 폴백 글꼴(~550 kB)과 jassub(워커 ~80 kB + wasm ~2.1 MB)는
-처음 자막을 열 때 받는다. 편집기 화면 하나가 ~950 kB 로 Vite 의 500 kB 경고를 넘어, `package.json` 의
+첫 화면(빈 화면)은 React(~220 kB) · 선택 상자(~120 kB) · 데모 코드(~200 kB)를 받는다. 편집기 화면(~280 kB) · 글 상자와
+원문 편집기(CodeMirror, ~400 kB) · 도형 캔버스(Konva, ~330 kB) · 폴백 글꼴(~550 kB)과 jassub(워커 ~80 kB + wasm ~2.1 MB)는
+처음 자막을 열 때 받는다. 편집기 화면 하나가 ~1 MB 로 Vite 의 500 kB 경고를 넘어, `package.json` 의
 `config.demoChunks` 로 선택 상자(`select`) · 원문 편집기(`codemirror`: `@codemirror` · `@lezer` · `@uiw` · `codemirror`
 · `style-mod` · `w3c-keyname` · `crelt`) · 도형 캔버스(`konva`: `konva` · `react-konva` · `react-reconciler` ·
 `its-fine`)를 뗀다. 덩어리를 하나라도 떼면 React 도 따로 떨어진다(`scripts/package-info.mjs`). jassub 는 워커 두 벌

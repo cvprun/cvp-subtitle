@@ -2,10 +2,26 @@ import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/
 import userEvent from '@testing-library/user-event';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
+import {EditorView} from '@codemirror/view';
+
 import App from '~/App';
 import {setTheme} from '~/chrome/theme';
 import {i18n} from '~/i18n';
 import {closeSession, sessionStore} from '~/store/session';
+
+/** 편집기 글 상자(CodeMirror)의 값. `\N` 은 상자 안에서 줄바꿈이다. */
+function cueTextValue(): string {
+  const view = EditorView.findFromDOM(screen.getByTestId('cue-text-editor'));
+  return (view?.state.doc.toString() ?? '').replace(/\n/g, '\\N');
+}
+
+/** 글 상자의 끝에 글을 친다. */
+async function typeCueText(el: HTMLElement, text: string) {
+  const view = EditorView.findFromDOM(el);
+  view?.focus();
+  view?.dispatch({selection: {anchor: view.state.doc.length}});
+  await userEvent.type(el, text, {skipClick: true});
+}
 
 // 자막 렌더러(jassub)는 워커 · wasm 을 띄운다. 데모 시험의 관심사가 아니다.
 vi.mock('jassub', () => ({
@@ -185,7 +201,7 @@ describe('App editing', () => {
     fireEvent.pointerDown((await screen.findAllByTestId('event-row'))[0], {
       pointerType: 'mouse',
     });
-    await userEvent.type(await screen.findByTestId('cue-text-editor'), text);
+    await typeCueText(await screen.findByTestId('cue-text-editor'), text);
   }
 
   it('folds the top bar into the editor header, with no save button', async () => {
@@ -301,7 +317,7 @@ describe('App editing', () => {
       expect(screen.getByTestId('session-names')).toHaveTextContent('b.webm')
     );
     expect(screen.queryByTestId('confirm-dialog')).toBeNull();
-    expect(screen.getByTestId('cue-text-editor')).toHaveValue('첫 줄!');
+    expect(cueTextValue()).toBe('첫 줄!');
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:test-1');
   });
 

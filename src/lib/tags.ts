@@ -143,3 +143,298 @@ export function visibleText(text: string): string {
     .replace(/\\[Nn]/g, '\n')
     .replace(/\\h/g, ' ');
 }
+
+// ── 글 토큰 · 태그 이름(태그를 숨긴 글 편집) ────────────────────────────────────
+
+/** 자막 글의 조각. `start` · `end` 는 원문의 자리다. */
+export interface CueTextToken {
+  kind: 'text' | 'block' | 'hardBreak' | 'softBreak' | 'hardSpace';
+  start: number;
+  end: number;
+  raw: string;
+}
+
+/**
+ * 자막 글을 글 · 오버라이드 블록(`{…}`) · 줄바꿈(`\N` · `\n`) · 붙는 공백(`\h`)으로 나눈다. 닫히지 않은 `{` 는 글이다.
+ * 조각을 차례로 이으면 원문이 된다.
+ */
+export function tokenizeCueText(text: string): CueTextToken[] {
+  const tokens: CueTextToken[] = [];
+  const pattern = /\{[^}]*\}|\\N|\\n|\\h/g;
+  let at = 0;
+  for (let found = pattern.exec(text); found; found = pattern.exec(text)) {
+    if (found.index > at) {
+      tokens.push({
+        kind: 'text',
+        start: at,
+        end: found.index,
+        raw: text.slice(at, found.index),
+      });
+    }
+    const raw = found[0];
+    const kind: CueTextToken['kind'] =
+      raw === '\\N'
+        ? 'hardBreak'
+        : raw === '\\n'
+          ? 'softBreak'
+          : raw === '\\h'
+            ? 'hardSpace'
+            : 'block';
+    tokens.push({kind, start: found.index, end: found.index + raw.length, raw});
+    at = found.index + raw.length;
+  }
+  if (at < text.length) {
+    tokens.push({kind: 'text', start: at, end: text.length, raw: text.slice(at)});
+  }
+  return tokens;
+}
+
+/** 칩에 붙이는 태그의 뜻. 모르는 태그는 `other` 이고 원문을 그대로 보인다. */
+export type TagKind =
+  | 'bold'
+  | 'italic'
+  | 'underline'
+  | 'strikeOut'
+  | 'color'
+  | 'alpha'
+  | 'font'
+  | 'fontSize'
+  | 'position'
+  | 'move'
+  | 'fade'
+  | 'alignment'
+  | 'border'
+  | 'shadow'
+  | 'blur'
+  | 'rotate'
+  | 'scale'
+  | 'spacing'
+  | 'karaoke'
+  | 'transform'
+  | 'clip'
+  | 'drawing'
+  | 'origin'
+  | 'reset'
+  | 'other';
+
+/** 블록 안의 태그 하나. */
+export interface TagInfo {
+  kind: TagKind;
+  /** 태그 이름(`b` · `pos` · `1c` 등). */
+  name: string;
+  /** 이름 뒤의 값(`1` · `(24,300)` · `&H00FFFF&`). */
+  value: string;
+  /** 원문(`\b1`). */
+  raw: string;
+  /** 켜고 끄는 태그의 끔(`\b0`). */
+  off?: boolean;
+  /** 색 태그의 칸(1=기본 2=보조 3=외곽선 4=그림자)과 CSS 색. */
+  slot?: 1 | 2 | 3 | 4;
+  color?: string;
+}
+
+/** 알려진 태그 이름. 긴 것부터 맞춘다(`fscx` 가 `fs` 보다 먼저). */
+const TAG_NAMES = [
+  'xshad',
+  'yshad',
+  'xbord',
+  'ybord',
+  'alpha',
+  'iclip',
+  'clip',
+  'fscx',
+  'fscy',
+  'blur',
+  'bord',
+  'shad',
+  'fade',
+  'move',
+  'pos',
+  'org',
+  'fad',
+  'fax',
+  'fay',
+  'frx',
+  'fry',
+  'frz',
+  'fsp',
+  'pbo',
+  '1c',
+  '2c',
+  '3c',
+  '4c',
+  '1a',
+  '2a',
+  '3a',
+  '4a',
+  'an',
+  'be',
+  'fe',
+  'fn',
+  'fr',
+  'fs',
+  'kf',
+  'ko',
+  'K',
+  'k',
+  'a',
+  'b',
+  'c',
+  'i',
+  'p',
+  'q',
+  'r',
+  's',
+  't',
+  'u',
+];
+
+const KIND_BY_NAME: Record<string, TagKind> = {
+  b: 'bold',
+  i: 'italic',
+  u: 'underline',
+  s: 'strikeOut',
+  c: 'color',
+  '1c': 'color',
+  '2c': 'color',
+  '3c': 'color',
+  '4c': 'color',
+  alpha: 'alpha',
+  '1a': 'alpha',
+  '2a': 'alpha',
+  '3a': 'alpha',
+  '4a': 'alpha',
+  fn: 'font',
+  fs: 'fontSize',
+  pos: 'position',
+  move: 'move',
+  fad: 'fade',
+  fade: 'fade',
+  an: 'alignment',
+  a: 'alignment',
+  bord: 'border',
+  xbord: 'border',
+  ybord: 'border',
+  shad: 'shadow',
+  xshad: 'shadow',
+  yshad: 'shadow',
+  blur: 'blur',
+  be: 'blur',
+  fr: 'rotate',
+  frx: 'rotate',
+  fry: 'rotate',
+  frz: 'rotate',
+  fax: 'rotate',
+  fay: 'rotate',
+  fscx: 'scale',
+  fscy: 'scale',
+  fsp: 'spacing',
+  k: 'karaoke',
+  K: 'karaoke',
+  kf: 'karaoke',
+  ko: 'karaoke',
+  t: 'transform',
+  clip: 'clip',
+  iclip: 'clip',
+  p: 'drawing',
+  pbo: 'drawing',
+  org: 'origin',
+  r: 'reset',
+};
+
+const TOGGLE_KINDS = new Set<TagKind>(['bold', 'italic', 'underline', 'strikeOut']);
+
+/** `&HBBGGRR&` 를 `#rrggbb` 로. 읽지 못하면 undefined. */
+function cssFromAssColor(value: string): string | undefined {
+  const found = /&H([0-9a-f]{1,8})&?/i.exec(value);
+  if (!found) return undefined;
+  const bgr = found[1].padStart(6, '0').slice(-6);
+  return `#${bgr.slice(4, 6)}${bgr.slice(2, 4)}${bgr.slice(0, 2)}`.toLowerCase();
+}
+
+/** 이름을 읽는다. 알려진 이름 가운데 가장 긴 것, 없으면 영문자 묶음. */
+function readTagName(body: string, at: number): string {
+  for (const name of TAG_NAMES) {
+    if (body.startsWith(name, at)) return name;
+  }
+  return /^[A-Za-z0-9]*/.exec(body.slice(at))?.[0] ?? '';
+}
+
+/**
+ * 오버라이드 블록(`{\b1\pos(24,300)}`) 안의 태그들. 괄호 안(`\t(\fs30)` · `\clip(…)`)은 그 태그의 값이다. 태그가 없는
+ * 블록(주석)은 빈 배열이다.
+ */
+export function parseTagBlock(block: string): TagInfo[] {
+  const body = block.replace(/^\{/, '').replace(/\}$/, '');
+  const tags: TagInfo[] = [];
+  let at = body.indexOf('\\');
+  while (at >= 0 && at < body.length) {
+    const start = at;
+    at += 1;
+    const name = readTagName(body, at);
+    at += name.length;
+    let end = at;
+    if (body[end] === '(') {
+      let depth = 0;
+      for (; end < body.length; end++) {
+        if (body[end] === '(') depth++;
+        else if (body[end] === ')' && --depth === 0) {
+          end++;
+          break;
+        }
+      }
+    } else {
+      while (end < body.length && body[end] !== '\\') end++;
+    }
+    const value = body.slice(at, end).trim();
+    const kind = KIND_BY_NAME[name] ?? 'other';
+    const info: TagInfo = {kind, name, value, raw: body.slice(start, end)};
+    if (TOGGLE_KINDS.has(kind)) info.off = value === '0';
+    if (kind === 'color') {
+      info.slot = name === 'c' ? 1 : (Number(name[0]) as 1 | 2 | 3 | 4);
+      info.color = cssFromAssColor(value);
+    }
+    tags.push(info);
+    at = body.indexOf('\\', end);
+  }
+  return tags;
+}
+
+/**
+ * 칩 편집기의 글: 원문에서 `\N` 만 실제 줄바꿈으로 바꾼다. ASS 의 글에는 개행이 없으므로 오가도 값이 같다
+ * (`fromEditorText(toEditorText(t)) === t`).
+ */
+export function toEditorText(text: string): string {
+  return text.replace(/\\N/g, '\n');
+}
+
+/** 칩 편집기의 글을 원문으로. 붙여 넣은 개행도 `\N` 이 된다. */
+export function fromEditorText(text: string): string {
+  return text.replace(/\r\n?/g, '\n').replace(/\n/g, '\\N');
+}
+
+/** 원문의 자리를 칩 편집기 글의 자리로. `\N` 의 두 글자 사이는 그 앞으로 본다. */
+export function editorOffset(text: string, offset: number): number {
+  let shift = 0;
+  for (
+    let at = text.indexOf('\\N');
+    at >= 0 && at < offset;
+    at = text.indexOf('\\N', at + 2)
+  ) {
+    shift += offset > at + 1 ? 1 : offset - at;
+  }
+  return offset - shift;
+}
+
+/** 칩 편집기 글의 자리를 원문의 자리로. */
+export function rawOffset(editorText: string, offset: number): number {
+  let shift = 0;
+  for (
+    let at = editorText.indexOf('\n');
+    at >= 0 && at < offset;
+    at = editorText.indexOf('\n', at + 1)
+  ) {
+    shift += 1;
+  }
+  return offset + shift;
+}

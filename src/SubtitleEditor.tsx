@@ -819,9 +819,45 @@ export default function SubtitleEditor({
       font: t('subtitleEditor.styleFont'),
       fontSize: t('subtitleEditor.styleSize'),
       outlineColor: t('subtitleEditor.styleOutlineColour'),
+      showTags: t('subtitleEditor.editShowTags'),
       hint: t('subtitleEditor.editHint'),
       characters: t('subtitleEditor.editCharacters'),
       cps: t('subtitleEditor.editCps'),
+    }),
+    [t]
+  );
+
+  const chipLabels = useMemo(
+    () => ({
+      bold: t('subtitleEditor.chip.bold'),
+      italic: t('subtitleEditor.chip.italic'),
+      underline: t('subtitleEditor.chip.underline'),
+      strikeOut: t('subtitleEditor.chip.strikeOut'),
+      color: t('subtitleEditor.chip.color'),
+      alpha: t('subtitleEditor.chip.alpha'),
+      font: t('subtitleEditor.chip.font'),
+      fontSize: t('subtitleEditor.chip.fontSize'),
+      position: t('subtitleEditor.chip.position'),
+      move: t('subtitleEditor.chip.move'),
+      fade: t('subtitleEditor.chip.fade'),
+      alignment: t('subtitleEditor.chip.alignment'),
+      border: t('subtitleEditor.chip.border'),
+      shadow: t('subtitleEditor.chip.shadow'),
+      blur: t('subtitleEditor.chip.blur'),
+      rotate: t('subtitleEditor.chip.rotate'),
+      scale: t('subtitleEditor.chip.scale'),
+      spacing: t('subtitleEditor.chip.spacing'),
+      karaoke: t('subtitleEditor.chip.karaoke'),
+      transform: t('subtitleEditor.chip.transform'),
+      clip: t('subtitleEditor.chip.clip'),
+      drawing: t('subtitleEditor.chip.drawing'),
+      origin: t('subtitleEditor.chip.origin'),
+      reset: t('subtitleEditor.chip.reset'),
+      other: t('subtitleEditor.chip.other'),
+      off: t('subtitleEditor.chip.off'),
+      comment: t('subtitleEditor.chip.comment'),
+      softBreak: t('subtitleEditor.chip.softBreak'),
+      hardSpace: t('subtitleEditor.chip.hardSpace'),
     }),
     [t]
   );
@@ -1037,6 +1073,7 @@ export default function SubtitleEditor({
                 activeId={activeCueId}
                 currentTime={currentTime}
                 labels={listLabels}
+                chipLabels={chipLabels}
                 onSelect={handleSelectCue}
                 onAdd={() => addCue({start: currentTime, end: currentTime + 2})}
                 onInsert={insertCueRelative}

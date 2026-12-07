@@ -2,11 +2,17 @@ import {describe, expect, it} from 'vitest';
 
 import {
   colorTag,
+  editorOffset,
   fontSizeTag,
   fontTag,
+  fromEditorText,
   insertBreak,
   insertTag,
+  parseTagBlock,
+  rawOffset,
+  toEditorText,
   toggleTag,
+  tokenizeCueText,
   visibleText,
   wrapTag,
 } from '@/lib/tags';
@@ -102,5 +108,92 @@ describe('visibleText', () => {
 
   it('leaves plain text alone', () => {
     expect(visibleText('그냥 대사')).toBe('그냥 대사');
+  });
+});
+
+describe('tokenizeCueText', () => {
+  it('splits text, blocks, breaks and hard spaces and joins back to the source', () => {
+    const text = '{\\b1}굵게{\\b0}\\N둘째\\h줄\\n끝';
+    const tokens = tokenizeCueText(text);
+    expect(tokens.map(token => token.kind)).toEqual([
+      'block',
+      'text',
+      'block',
+      'hardBreak',
+      'text',
+      'hardSpace',
+      'text',
+      'softBreak',
+      'text',
+    ]);
+    expect(tokens.map(token => token.raw).join('')).toBe(text);
+    expect(tokens[1]).toMatchObject({start: 5, end: 7, raw: '굵게'});
+  });
+
+  it('keeps an unclosed brace as text', () => {
+    expect(tokenizeCueText('a {b')).toEqual([
+      {kind: 'text', start: 0, end: 4, raw: 'a {b'},
+    ]);
+  });
+});
+
+describe('parseTagBlock', () => {
+  it('names the tags in a block', () => {
+    const tags = parseTagBlock('{\\b1\\pos(24,300)\\fs48\\fnNoto Sans}');
+    expect(tags.map(tag => [tag.kind, tag.name, tag.value])).toEqual([
+      ['bold', 'b', '1'],
+      ['position', 'pos', '(24,300)'],
+      ['fontSize', 'fs', '48'],
+      ['font', 'fn', 'Noto Sans'],
+    ]);
+    expect(tags[0].off).toBe(false);
+  });
+
+  it('prefers the longest tag name', () => {
+    expect(parseTagBlock('{\\fscx120\\fsp2\\fs30}').map(tag => tag.name)).toEqual([
+      'fscx',
+      'fsp',
+      'fs',
+    ]);
+  });
+
+  it('reads toggles that turn off and colours in RGB order', () => {
+    const [off, colour, outline] = parseTagBlock('{\\i0\\c&H0000FF&\\3c&HFF0000&}');
+    expect(off).toMatchObject({kind: 'italic', off: true});
+    expect(colour).toMatchObject({kind: 'color', slot: 1, color: '#ff0000'});
+    expect(outline).toMatchObject({kind: 'color', slot: 3, color: '#0000ff'});
+  });
+
+  it('keeps a parenthesised value whole, even with backslashes inside', () => {
+    const tags = parseTagBlock('{\\t(0,500,\\fs30\\c&H00FF00&)\\fad(300,300)}');
+    expect(tags.map(tag => tag.kind)).toEqual(['transform', 'fade']);
+    expect(tags[0].raw).toBe('\\t(0,500,\\fs30\\c&H00FF00&)');
+  });
+
+  it('marks unknown tags and finds none in a comment block', () => {
+    expect(parseTagBlock('{\\zz9}')[0]).toMatchObject({kind: 'other', raw: '\\zz9'});
+    expect(parseTagBlock('{메모}')).toEqual([]);
+  });
+});
+
+describe('editor text', () => {
+  const raw = '첫\\N둘째\\N셋';
+
+  it('turns only hard breaks into newlines and back', () => {
+    expect(toEditorText(raw)).toBe('첫\n둘째\n셋');
+    expect(fromEditorText(toEditorText(raw))).toBe(raw);
+    expect(toEditorText('a\\nb\\hc')).toBe('a\\nb\\hc');
+    expect(fromEditorText('a\r\nb')).toBe('a\\Nb');
+  });
+
+  it('maps offsets both ways', () => {
+    const doc = toEditorText(raw);
+    // '둘' 의 자리: 원문 3, 편집기 2.
+    expect(editorOffset(raw, 3)).toBe(2);
+    expect(rawOffset(doc, 2)).toBe(3);
+    // '\' 와 'N' 사이는 줄바꿈 앞이다.
+    expect(editorOffset(raw, 2)).toBe(1);
+    expect(rawOffset(doc, doc.length)).toBe(raw.length);
+    expect(editorOffset(raw, raw.length)).toBe(doc.length);
   });
 });
