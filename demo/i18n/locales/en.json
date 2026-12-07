@@ -1,0 +1,23 @@
+{
+  "app": {
+    "title": "Subtitle editor",
+    "repository": "GitHub repository",
+    "home": "CVP home page"
+  },
+  "topbar": {
+    "language": "Language",
+    "theme": "Theme"
+  },
+  "theme": {
+    "light": "Light",
+    "dark": "Dark",
+    "system": "System"
+  },
+  "empty": {
+    "hint": "Drop a video and a subtitle file here to start editing. Files never leave your browser.",
+    "memory": "Your work lives only in this tab's memory. Export it before you reload or close the tab."
+  },
+  "drop": {
+    "overlay": "Drop to open the files"
+  }
+}
