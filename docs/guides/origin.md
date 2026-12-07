@@ -29,3 +29,17 @@
   (`serializeAssDocument(emptyAssDocument(name))`)과 같고 좌표계(`playResX` · `playResY`)만 바꿀 수 있다
 - `stage.ts`: `videoAspect` 의 인자 타입을 `HTMLVideoElement` 에서 모양 타입 `VideoSize`(`videoWidth` ·
   `videoHeight`)로 바꿨다. `core` 진입점의 타입 선언이 DOM 타입에 기대지 않게 하려는 것이고 동작은 같다
+
+### 오버레이(`src/components/SubtitleOverlay.tsx`)
+
+- 글꼴을 가져오지 않는다(`import fontUrl from '@/assets/fonts/…'` 를 걷어 냈다). 주소는 prop `fallbackFontUrl` 로
+  받고, 주면 받아서 `availableFonts` · `defaultFont`(`cvp subtitle kr`)에 넣고, 주지 않으면 두 옵션 없이 만든다
+  (jassub 의 기본 글꼴, 한글 없음). 라이브러리 빌드가 가져온 자산을 JS 에 base64 로 넣기 때문이다
+- 글꼴 캐시는 주소마다 하나다. 받기가 실패(4xx · 5xx)하면 `onError` 로 알린다
+- `fallbackFontUrl` 이 바뀌면 렌더러를 다시 만든다(원본은 `video` 가 바뀔 때만)
+- 스토리는 캔버스 스트림(`captureStream`)을 영상으로 재생한다. jassub 는 영상 프레임에 맞춰 그리므로 원본 스토리의
+  빈 `<video>` 위에는 자막이 그려지지 않았다
+
+### 오류 문구(`src/lib/errors.ts`)
+
+- `errorMessage` 만 옮겼다. 서버 오류(`ApiError`)를 문구로 바꾸는 갈래와 `isAbortError` 는 편집기가 쓰지 않는다

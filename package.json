@@ -40,6 +40,7 @@
     },
     "./style.css": "./dist-lib/style.css",
     "./theme.css": "./dist-lib/theme.css",
+    "./fonts/cvp-subtitle-kr.woff2": "./dist-lib/fonts/cvp-subtitle-kr.woff2",
     "./package.json": "./package.json"
   },
   "publishConfig": {
@@ -77,6 +78,7 @@
     "ass-compiler": "^0.1.16",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "jassub": "^2.5.38",
     "lucide-react": "^1.66.0",
     "tailwind-merge": "^3.7.0"
   },
