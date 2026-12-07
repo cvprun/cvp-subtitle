@@ -1,5 +1,8 @@
 import {useCallback, useRef, useState, type KeyboardEvent} from 'react';
 
+import PlayerBar from '@/components/PlayerBar';
+import {togglePlayback} from '@/components/video-actions';
+
 import SubtitleOverlay from '@/components/SubtitleOverlay';
 import {useSubtitleI18n} from '@/i18n/useSubtitleI18n';
 import {cn} from '@/ui/cn';
@@ -12,6 +15,12 @@ export interface SubtitleEditorVideo {
   crossOrigin?: 'anonymous' | 'use-credentials';
 }
 
+/**
+ * 재생 조작을 어떻게 보일지. `'bar'` 는 영상 아래의 자체 막대(자막 자리를 가리지 않는다), `'native'` 는 브라우저 기본
+ * 컨트롤, `'none'` 은 아무것도 없다(편집기처럼 바깥에서 막대를 그릴 때).
+ */
+export type PreviewPlayerControls = 'bar' | 'native' | 'none';
+
 export interface PreviewPlayerProps {
   video: SubtitleEditorVideo;
   /** 미리보기로 그릴 ASS 전문. 비면 자막을 그리지 않는다. */
@@ -20,6 +29,8 @@ export interface PreviewPlayerProps {
   fallbackFontUrl?: string;
   /** `<video>` 요소가 생기고 사라질 때 알린다. 편집기는 이 요소로 시각을 읽고 탐색한다. */
   onVideoElement?: (element: HTMLVideoElement | null) => void;
+  /** 재생 조작. 기본은 `'bar'`. */
+  controls?: PreviewPlayerControls;
   className?: string;
 }
 
@@ -27,16 +38,18 @@ export interface PreviewPlayerProps {
 const SEEK_STEP_SECONDS = 5;
 
 /**
- * 편집기의 미리보기 플레이어: 브라우저 기본 컨트롤의 `<video>` 위에 ASS 자막을 겹친다.
+ * 미리보기 플레이어: `<video>` 위에 ASS 자막을 겹친다. 재생 조작은 `controls` 로 고른다(기본은 영상 아래의 자체 막대).
  *
  * 플레이어에 초점이 있을 때 Space · K 는 재생/멈춤, ← · → 는 5초씩 옮긴다(원본 앱의 플레이어와 같은 단축키). 기본
- * 컨트롤의 처리와 겹치지 않게 기본 동작을 막는다. 브라우저가 풀지 못하는 동영상이면 안내 문구를 보인다.
+ * 컨트롤의 처리와 겹치지 않게 기본 동작을 막는다. 기본 컨트롤이 아니면 영상을 눌러 재생/멈춤한다. 브라우저가 풀지 못하는
+ * 동영상이면 안내 문구를 보인다.
  */
 export default function PreviewPlayer({
   video,
   assText,
   fallbackFontUrl,
   onVideoElement,
+  controls = 'bar',
   className,
 }: PreviewPlayerProps) {
   const {t} = useSubtitleI18n();
@@ -46,6 +59,8 @@ export default function PreviewPlayer({
   // 실패는 주소에 묶는다. 다른 주소가 오면 안내가 저절로 사라진다.
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const failed = failedSrc === video.src;
+  // 자체 막대의 전체 화면은 영상과 자막을 함께 담은 상자를 키운다.
+  const [screenEl, setScreenEl] = useState<HTMLDivElement | null>(null);
 
   const attach = useCallback(
     (el: HTMLVideoElement | null) => {
@@ -77,20 +92,27 @@ export default function PreviewPlayer({
     }
   };
 
-  return (
+  const togglePlay = () => {
+    if (elementRef.current) togglePlayback(elementRef.current);
+  };
+
+  const screen = (
     <div
-      className={cn('relative h-full w-full', className)}
-      onKeyDown={onKeyDown}
-      data-testid="preview-player"
+      ref={setScreenEl}
+      className={cn(
+        'relative',
+        controls === 'bar' ? 'min-h-0 flex-1 bg-black' : 'h-full w-full'
+      )}
     >
       <video
         ref={attach}
         src={video.src}
         crossOrigin={video.crossOrigin}
-        controls
+        controls={controls === 'native'}
         playsInline
         preload="metadata"
         className="h-full w-full"
+        onClick={controls === 'native' ? undefined : togglePlay}
         onError={() => setFailedSrc(video.src)}
         data-testid="preview-video"
       />
@@ -107,6 +129,28 @@ export default function PreviewPlayer({
         >
           {t('subtitleEditor.videoUnsupported')}
         </p>
+      )}
+    </div>
+  );
+
+  return (
+    <div
+      className={cn(
+        'relative h-full w-full',
+        controls === 'bar' && 'flex flex-col',
+        className
+      )}
+      onKeyDown={onKeyDown}
+      data-testid="preview-player"
+      data-controls={controls}
+    >
+      {screen}
+      {controls === 'bar' && (
+        <PlayerBar
+          video={element}
+          fullscreenTarget={screenEl}
+          className="shrink-0 border-t bg-background px-1 py-0.5"
+        />
       )}
     </div>
   );

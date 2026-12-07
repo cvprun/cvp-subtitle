@@ -27,6 +27,7 @@ import PreviewPlayer, {type SubtitleEditorVideo} from '@/components/PreviewPlaye
 import RawTextEditor from '@/components/RawTextEditor';
 import FindBar, {type FindMode} from '@/components/FindBar';
 import ShapeCanvas from '@/components/ShapeCanvas';
+import PlayerBar from '@/components/PlayerBar';
 import ShapeDrawMenu from '@/components/ShapeDrawMenu';
 import ShortcutsDialog, {type ShortcutSection} from '@/components/ShortcutsDialog';
 import ToolsMenu from '@/components/ToolsMenu';
@@ -41,12 +42,15 @@ import ShapeInspector from '@/components/ShapeInspector';
 import ShiftTimesDialog from '@/components/ShiftTimesDialog';
 import StyleEditor from '@/components/StyleEditor';
 import SubtitleTimeline from '@/components/SubtitleTimeline';
+import {stepVideoFrame} from '@/components/video-actions';
 import VideoStage from '@/components/VideoStage';
 import type {ColorScheme} from '@/hooks/useColorScheme';
+import {useFrameDuration} from '@/hooks/useFrameDuration';
 import {useSubtitleI18n} from '@/i18n/useSubtitleI18n';
 import {isBakedCue} from '@/lib/bake';
 import {playResolution} from '@/lib/document';
 import {errorMessage} from '@/lib/errors';
+import {DEFAULT_FRAME_SECONDS, nextCue, previousCue, stepFrame} from '@/lib/player';
 import {
   findMatches,
   isSearchError,
@@ -210,6 +214,8 @@ export default function SubtitleEditor({
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const [videoEl, setVideoEl] = useState<HTMLVideoElement | null>(null);
+  // 전체 화면으로 키울 무대(영상 + 자막 + 도형).
+  const [stageEl, setStageEl] = useState<HTMLDivElement | null>(null);
   // 탐색은 요소를 직접 고친다 — 상태 값은 고치지 않는 것이라 ref 거울을 둔다.
   const videoElRef = useRef<HTMLVideoElement | null>(null);
   useEffect(() => {
@@ -332,6 +338,30 @@ export default function SubtitleEditor({
     if (el) el.currentTime = seconds;
     setCurrentTime(seconds);
   }, []);
+
+  // 한 프레임 옮기기. 영상이 없으면 1/30초씩 재생 위치를 옮긴다.
+  const frameSeconds = useFrameDuration(videoEl);
+  const stepFrameBy = useCallback(
+    (direction: 1 | -1) => {
+      if (videoEl) stepVideoFrame(videoEl, frameSeconds(), direction);
+      else setCurrentTime(time => stepFrame(time, DEFAULT_FRAME_SECONDS, direction));
+    },
+    [videoEl, frameSeconds]
+  );
+
+  /** 앞 · 뒤 줄로: 그 줄의 시작으로 가고 그 줄을 고른다. */
+  const goToCue = useCallback(
+    (direction: 1 | -1) => {
+      const cue =
+        direction > 0
+          ? nextCue(authoredCues, currentTime)
+          : previousCue(authoredCues, currentTime);
+      if (!cue) return;
+      selectCue(cue.id);
+      seek(cue.start);
+    },
+    [authoredCues, currentTime, selectCue, seek]
+  );
 
   // Enter 는 다음 줄로 넘어가고, 마지막 줄이면 새 줄을 만든다 — 받아쓰기를
   // 하는 동안 마우스로 돌아가지 않아도 되게 하는 것이 이 편집기의 요점이다.
@@ -560,8 +590,34 @@ export default function SubtitleEditor({
         disabled: activeCueId === null,
         run: () => stamp('end'),
       },
+      {
+        id: 'frame-back',
+        label: t('subtitleEditor.commandFrameBack'),
+        group: 'playback',
+        shortcut: ',',
+        source: 'editor',
+        run: () => stepFrameBy(-1),
+      },
+      {
+        id: 'frame-forward',
+        label: t('subtitleEditor.commandFrameForward'),
+        group: 'playback',
+        shortcut: '.',
+        source: 'editor',
+        run: () => stepFrameBy(1),
+      },
     ];
-  }, [t, canSave, doc, activeCueId, currentTime, updateCue, save, openFind]);
+  }, [
+    t,
+    canSave,
+    doc,
+    activeCueId,
+    currentTime,
+    updateCue,
+    save,
+    openFind,
+    stepFrameBy,
+  ]);
 
   const allCommands = useMemo<EditorCommand[]>(
     () => [
@@ -898,6 +954,7 @@ export default function SubtitleEditor({
         items: [
           {keys: 'Space / K', label: t('subtitleEditor.shortcutPlay')},
           {keys: '← / →', label: t('subtitleEditor.shortcutSeek')},
+          ...keyed('playback'),
           {keys: 'Ctrl/⌘ + Wheel', label: t('subtitleEditor.shortcutZoom')},
           {keys: 'Esc', label: t('subtitleEditor.shortcutStopDrawing')},
         ],
@@ -1103,9 +1160,14 @@ export default function SubtitleEditor({
               className="order-1 flex min-h-[18rem] min-w-0 flex-1 flex-col lg:order-2 lg:min-h-0"
               data-testid="subtitle-editor-stage"
             >
-              <VideoStage aspect={stageAspect} className="bg-muted/30 p-2">
+              <VideoStage
+                aspect={stageAspect}
+                className="bg-muted/30 p-2"
+                onStageElement={setStageEl}
+              >
                 {video && (
                   <PreviewPlayer
+                    controls="none"
                     video={video}
                     assText={previewText}
                     fallbackFontUrl={fallbackFontUrl}
@@ -1136,7 +1198,20 @@ export default function SubtitleEditor({
                 className="flex shrink-0 items-center border-t"
                 data-testid="subtitle-editor-stage-bar"
               >
-                <div className="flex h-10 w-full items-center gap-1 px-2">
+                <div className="flex min-h-10 w-full flex-wrap items-center gap-x-1 px-2 py-0.5">
+                  <PlayerBar
+                    video={videoEl}
+                    currentTime={currentTime}
+                    duration={timelineDuration}
+                    fullscreenTarget={stageEl}
+                    onPreviousCue={() => goToCue(-1)}
+                    onNextCue={() => goToCue(1)}
+                    onSeek={seek}
+                  />
+                  <span
+                    className="mx-1 h-5 w-px shrink-0 bg-border"
+                    aria-hidden="true"
+                  />
                   <ShapeDrawMenu
                     tool={tool}
                     labels={drawLabels}
@@ -1155,7 +1230,7 @@ export default function SubtitleEditor({
                   </Button>
                   {tool && (
                     <p
-                      className="ml-2 min-w-0 truncate text-xs text-muted-foreground"
+                      className="ml-2 min-w-0 flex-1 basis-0 truncate text-xs text-muted-foreground"
                       data-testid="shape-hint"
                     >
                       {t('subtitleEditor.shapeHint')}

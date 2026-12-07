@@ -198,6 +198,21 @@
       "comment": "Note",
       "softBreak": "Soft break",
       "hardSpace": "Space"
-    }
+    },
+    "playerBar": "Playback",
+    "playerPreviousCue": "Previous cue",
+    "playerNextCue": "Next cue",
+    "playerPlay": "Play (Space)",
+    "playerPause": "Pause (Space)",
+    "playerFrameBack": "Previous frame (,)",
+    "playerFrameForward": "Next frame (.)",
+    "playerRate": "Playback speed",
+    "playerMute": "Mute",
+    "playerUnmute": "Unmute",
+    "playerVolume": "Volume",
+    "playerFullscreen": "Full screen",
+    "playerExitFullscreen": "Exit full screen",
+    "commandFrameBack": "Previous frame",
+    "commandFrameForward": "Next frame"
   }
 }

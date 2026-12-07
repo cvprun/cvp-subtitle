@@ -35,7 +35,14 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+/** 영상 아래의 자체 재생 막대(기본). 화면 아래쪽 자막을 가리지 않는다. 영상을 누르면 재생/멈춤이다. */
 export const Default: Story = {};
+
+/** 브라우저 기본 컨트롤. */
+export const NativeControls: Story = {args: {controls: 'native'}};
+
+/** 조작 없음 — 편집기처럼 바깥에서 막대를 그릴 때. */
+export const NoControls: Story = {args: {controls: 'none'}};
 
 /** 브라우저가 풀지 못하는 주소면 안내 문구를 보인다. */
 export const Unsupported: Story = {

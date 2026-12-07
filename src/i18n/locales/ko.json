@@ -198,6 +198,21 @@
       "comment": "메모",
       "softBreak": "약한 줄바꿈",
       "hardSpace": "공백"
-    }
+    },
+    "playerBar": "재생",
+    "playerPreviousCue": "이전 자막",
+    "playerNextCue": "다음 자막",
+    "playerPlay": "재생(Space)",
+    "playerPause": "일시 정지(Space)",
+    "playerFrameBack": "한 프레임 뒤로(,)",
+    "playerFrameForward": "한 프레임 앞으로(.)",
+    "playerRate": "재생 속도",
+    "playerMute": "음소거",
+    "playerUnmute": "소리 켜기",
+    "playerVolume": "음량",
+    "playerFullscreen": "전체 화면",
+    "playerExitFullscreen": "전체 화면 끝내기",
+    "commandFrameBack": "한 프레임 뒤로",
+    "commandFrameForward": "한 프레임 앞으로"
   }
 }

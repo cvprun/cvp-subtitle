@@ -1,4 +1,4 @@
-import {useEffect, useState, type ReactNode} from 'react';
+import {useCallback, useEffect, useState, type ReactNode} from 'react';
 
 import {DEFAULT_ASPECT, fitBox} from '@/lib/stage';
 import {cn} from '@/ui/cn';
@@ -7,6 +7,8 @@ export interface VideoStageProps {
   /** 상자의 가로:세로 비. 비디오 메타데이터가 오기 전에는 문서 좌표계 비를 쓴다. */
   aspect?: number;
   className?: string;
+  /** 무대 요소가 생기고 사라질 때. 전체 화면은 이 요소를 키운다(상자를 다시 재어 화면에 맞춘다). */
+  onStageElement?: (element: HTMLDivElement | null) => void;
   children?: ReactNode;
 }
 
@@ -20,9 +22,17 @@ export interface VideoStageProps {
 export default function VideoStage({
   aspect = DEFAULT_ASPECT,
   className,
+  onStageElement,
   children,
 }: VideoStageProps) {
   const [stageEl, setStageEl] = useState<HTMLDivElement | null>(null);
+  const attach = useCallback(
+    (el: HTMLDivElement | null) => {
+      setStageEl(el);
+      onStageElement?.(el);
+    },
+    [onStageElement]
+  );
   const [size, setSize] = useState({width: 0, height: 0});
 
   useEffect(() => {
@@ -41,9 +51,11 @@ export default function VideoStage({
 
   return (
     <div
-      ref={setStageEl}
+      ref={attach}
       className={cn(
         'flex min-h-0 min-w-0 flex-1 items-center justify-center',
+        // 전체 화면에서는 여백 없이 검게 둔다.
+        '[&:fullscreen]:bg-black [&:fullscreen]:p-0',
         className
       )}
       data-testid="video-stage"

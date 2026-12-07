@@ -5,6 +5,7 @@ export {
 } from '@/components/SubtitleOverlay';
 export {
   default as PreviewPlayer,
+  type PreviewPlayerControls,
   type PreviewPlayerProps,
   type SubtitleEditorVideo,
 } from '@/components/PreviewPlayer';

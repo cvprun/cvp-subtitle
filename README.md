@@ -90,6 +90,9 @@ export function Editor({
 - `@cvprun/subtitle/core` has the document model, SRT and WebVTT conversion and shape baking with no
   React or DOM, for servers and CLIs.
 - `SubtitleOverlay` draws ASS over any `<video>` without the editor.
+- `PreviewPlayer` is a `<video>` with the overlay and its own player bar below the picture (frame
+  stepping, speed, volume, full screen), so paused frames keep the bottom subtitles uncovered;
+  `controls="native"` or `"none"` swaps the bar.
 - Rendering uses [jassub](https://github.com/ThaUnknown/jassub) (libass in WebAssembly, in a worker).
   A strict CSP needs `'wasm-unsafe-eval'` in `script-src` and `blob:` in `worker-src`.
 - Host commands (`commands`) join the editor's Tools menu and keyboard shortcuts; the editor's own

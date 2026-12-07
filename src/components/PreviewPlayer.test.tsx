@@ -26,7 +26,7 @@ vi.mock('@/components/SubtitleOverlay', () => ({
 const VIDEO = {src: 'blob:clip'};
 
 describe('PreviewPlayer', () => {
-  it('plays the video with the browser controls', () => {
+  it('plays the video under its own bar by default', () => {
     render(
       <PreviewPlayer
         video={{src: 'https://cdn.test/a.mp4', crossOrigin: 'anonymous'}}
@@ -34,8 +34,35 @@ describe('PreviewPlayer', () => {
     );
     const video = screen.getByTestId('preview-video');
     expect(video).toHaveAttribute('src', 'https://cdn.test/a.mp4');
-    expect(video).toHaveAttribute('controls');
+    expect(video).not.toHaveAttribute('controls');
     expect(video).toHaveAttribute('crossorigin', 'anonymous');
+    expect(screen.getByTestId('player-bar')).toBeInTheDocument();
+    // 단독 플레이어는 자막 목록을 모르니 앞 · 뒤 자막 단추가 없다.
+    expect(screen.queryByTestId('player-next-cue')).toBeNull();
+  });
+
+  it('uses the browser controls or none when asked', () => {
+    const {rerender} = render(<PreviewPlayer video={VIDEO} controls="native" />);
+    expect(screen.getByTestId('preview-video')).toHaveAttribute('controls');
+    expect(screen.queryByTestId('player-bar')).toBeNull();
+
+    rerender(<PreviewPlayer video={VIDEO} controls="none" />);
+    expect(screen.getByTestId('preview-video')).not.toHaveAttribute('controls');
+    expect(screen.queryByTestId('player-bar')).toBeNull();
+  });
+
+  it('plays and pauses when the picture is clicked, except with native controls', () => {
+    const play = vi
+      .spyOn(HTMLMediaElement.prototype, 'play')
+      .mockResolvedValue(undefined);
+    const {rerender} = render(<PreviewPlayer video={VIDEO} />);
+    fireEvent.click(screen.getByTestId('preview-video'));
+    expect(play).toHaveBeenCalledTimes(1);
+
+    rerender(<PreviewPlayer video={VIDEO} controls="native" />);
+    fireEvent.click(screen.getByTestId('preview-video'));
+    expect(play).toHaveBeenCalledTimes(1);
+    play.mockRestore();
   });
 
   it('tells the host about the video element and lets it go on unmount', () => {

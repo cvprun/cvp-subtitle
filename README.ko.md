@@ -37,6 +37,8 @@ npm i @cvprun/subtitle react react-dom i18next react-i18next
 
 - `@cvprun/subtitle/core` 는 React · DOM 없이 문서 모델 · SRT · WebVTT 변환 · 도형 굽기를 낸다(서버 · CLI 용).
 - `SubtitleOverlay` 는 편집기 없이 어느 `<video>` 위에나 ASS 를 그린다.
+- `PreviewPlayer` 는 `<video>` 와 오버레이에 영상 아래의 자체 재생 막대(프레임 이동 · 재생 속도 · 음량 · 전체 화면)를
+  붙인 것이다. 멈춘 화면에서도 아래쪽 자막을 가리지 않는다. `controls="native"` · `"none"` 으로 바꾼다.
 - 렌더러는 [jassub](https://github.com/ThaUnknown/jassub)(libass 의 WebAssembly, 워커 안)다. 엄격한 CSP 에는
   `script-src` 의 `'wasm-unsafe-eval'` 과 `worker-src` 의 `blob:` 이 필요하다.
 - host 의 명령(`commands`)은 편집기의 "도구" 메뉴와 단축키에 들어간다. 편집기의 단축키와 겹치면 편집기 것이 이긴다.

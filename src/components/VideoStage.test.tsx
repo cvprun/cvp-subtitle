@@ -30,8 +30,8 @@ describe('VideoStage', () => {
   it('paints the black only on the box, never on the surrounding stage', () => {
     render(<VideoStage />);
     // 무대까지 검게 칠하면 남는 여백이 레터박스처럼 보여 영상이 잘린 듯 읽힌다.
-    expect(screen.getByTestId('video-stage').className).not.toContain('bg-black');
-    expect(screen.getByTestId('video-stage-box').className).toContain('bg-black');
+    expect(screen.getByTestId('video-stage')).not.toHaveClass('bg-black');
+    expect(screen.getByTestId('video-stage-box')).toHaveClass('bg-black');
   });
 
   it('takes the ratio it was given', () => {

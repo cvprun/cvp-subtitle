@@ -26,13 +26,16 @@ vi.mock('@uiw/react-codemirror', () => ({
 vi.mock('@/components/PreviewPlayer', () => ({
   default: ({
     assText,
+    controls,
     onVideoElement,
   }: {
     assText?: string;
+    controls?: string;
     onVideoElement?: (element: HTMLVideoElement | null) => void;
   }) => (
-    <div data-testid="preview-player" data-track={assText}>
+    <div data-testid="preview-player" data-track={assText} data-controls={controls}>
       <video
+        data-testid="preview-video"
         ref={el => {
           if (el) Object.defineProperty(el, 'duration', {value: 12});
           onVideoElement?.(el);
@@ -1221,5 +1224,56 @@ describe('SubtitleEditor header and commands', () => {
 
     await userEvent.click(screen.getByTestId('subtitle-inspector-toggle'));
     expect(inspector).not.toHaveAttribute('data-collapsed');
+  });
+});
+
+describe('SubtitleEditor player bar', () => {
+  const MULTI =
+    SOURCE + 'Dialogue: 0,0:00:05.00,0:00:07.00,Default,,0000,0000,0000,,둘째 줄\n';
+
+  it('plays without the browser controls, under its own bar', async () => {
+    renderEditor();
+    await screen.findByTestId('event-grid');
+    expect(screen.getByTestId('preview-player')).toHaveAttribute(
+      'data-controls',
+      'none'
+    );
+    const bar = screen.getByTestId('subtitle-editor-stage-bar');
+    expect(within(bar).getByTestId('player-bar')).toBeInTheDocument();
+    expect(within(bar).getByTestId('shape-draw-menu')).toBeInTheDocument();
+  });
+
+  it('goes to the next and the previous cue and picks it', async () => {
+    fixture.ass = MULTI;
+    renderEditor();
+    await screen.findByTestId('event-grid');
+    const video = screen.getByTestId('preview-video') as HTMLVideoElement;
+
+    await userEvent.click(screen.getByTestId('player-next-cue'));
+    expect(video.currentTime).toBe(1);
+    expect(cueTextValue(await screen.findByTestId('cue-text-editor'))).toBe('첫 줄');
+
+    await userEvent.click(screen.getByTestId('player-next-cue'));
+    expect(video.currentTime).toBe(5);
+    await waitFor(() => expect(cueTextValue()).toBe('둘째 줄'));
+
+    await userEvent.click(screen.getByTestId('player-previous-cue'));
+    expect(video.currentTime).toBe(1);
+  });
+
+  it('steps one frame with , and . unless typing', async () => {
+    renderEditor();
+    await screen.findByTestId('event-grid');
+    const video = screen.getByTestId('preview-video') as HTMLVideoElement;
+    video.currentTime = 1;
+
+    fireEvent.keyDown(window, {key: '.'});
+    expect(video.currentTime).toBeCloseTo(1 + 1 / 30, 5);
+    fireEvent.keyDown(window, {key: ','});
+    expect(video.currentTime).toBeCloseTo(1, 5);
+
+    pressRow();
+    fireEvent.keyDown(await screen.findByTestId('cue-text-editor'), {key: '.'});
+    expect(video.currentTime).toBeCloseTo(1, 5);
   });
 });
