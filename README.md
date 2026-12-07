@@ -95,8 +95,8 @@ export function Editor({
   `controls="native"` or `"none"` swaps the bar.
 - Rendering uses [jassub](https://github.com/ThaUnknown/jassub) (libass in WebAssembly, in a worker).
   A strict CSP needs `'wasm-unsafe-eval'` in `script-src` and `blob:` in `worker-src`.
-- Host commands (`commands`) join the editor's Tools menu and keyboard shortcuts; the editor's own
-  shortcuts win a clash.
+- Host commands (`commands`) join the editor's Tools menu, keyboard shortcuts and command palette
+  (Ctrl/⌘+K); the editor's own shortcuts win a clash.
 - Only one editor per page: its state is a module-level store.
 
 See [docs/guides/api.md](docs/guides/api.md) for every prop, the font, the strings, CSS and the CSP.

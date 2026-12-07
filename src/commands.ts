@@ -154,3 +154,49 @@ export function isTypingTarget(target: EventTarget | null): boolean {
     !!el.closest?.('[contenteditable="true"]')
   );
 }
+
+/** 글자가 차례로 들어 있는가(`pp` → "Play/Pause"). */
+function isSubsequence(needle: string, haystack: string): boolean {
+  let at = 0;
+  for (const char of haystack) {
+    if (char === needle[at]) at++;
+    if (at === needle.length) return true;
+  }
+  return needle.length === 0;
+}
+
+/**
+ * 명령 찾기의 거르기. 이름이 글자로 시작하는 것, 이름의 낱말이 글자로 시작하는 것, 이름에 든 것, 묶음 · 찾을 말에 든 것,
+ * 이름에 글자가 차례로 흩어진 것 순으로 늘어놓는다. 같은 순위는 원래 순서다. 글자가 비면 모두다.
+ */
+export function filterCommands<
+  T extends Pick<EditorCommand, 'label' | 'group' | 'keywords'>,
+>(
+  commands: readonly T[],
+  query: string,
+  groupLabel: (group: string | undefined) => string = group => group ?? ''
+): T[] {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return [...commands];
+  const ranked: {command: T; rank: number; index: number}[] = [];
+  commands.forEach((command, index) => {
+    const label = command.label.toLowerCase();
+    const extra =
+      `${groupLabel(command.group)} ${command.keywords ?? ''}`.toLowerCase();
+    const rank = label.startsWith(needle)
+      ? 0
+      : label.split(/[\s/·:()-]+/).some(word => word.startsWith(needle))
+        ? 1
+        : label.includes(needle)
+          ? 2
+          : extra.includes(needle)
+            ? 3
+            : isSubsequence(needle, label.replace(/\s+/g, ''))
+              ? 4
+              : -1;
+    if (rank >= 0) ranked.push({command, rank, index});
+  });
+  return ranked
+    .sort((a, b) => a.rank - b.rank || a.index - b.index)
+    .map(entry => entry.command);
+}

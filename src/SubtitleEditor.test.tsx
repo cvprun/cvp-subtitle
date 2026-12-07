@@ -1358,3 +1358,57 @@ describe('SubtitleEditor anchor handles', () => {
     expect(screen.queryByTestId('cue-anchors')).toBeNull();
   });
 });
+
+describe('SubtitleEditor command palette', () => {
+  it('opens with Ctrl+K and runs a command by a few letters', async () => {
+    renderEditor();
+    await screen.findByTestId('event-grid');
+
+    fireEvent.keyDown(window, {key: 'k', ctrlKey: true});
+    const input = await screen.findByTestId('command-palette-input');
+    // 명령 찾기 자신은 목록에 없다.
+    expect(screen.queryByTestId('palette-palette')).toBeNull();
+    await userEvent.type(input, 'styles tab{Enter}');
+
+    await waitFor(() =>
+      expect(screen.getByTestId('inspector-tab-styles')).toHaveAttribute(
+        'data-state',
+        'active'
+      )
+    );
+    expect(screen.queryByTestId('command-palette')).toBeNull();
+  });
+
+  it('reaches the palette from the header and the tools menu, dimming what cannot run', async () => {
+    renderEditor();
+    await screen.findByTestId('event-grid');
+
+    await userEvent.click(screen.getByTestId('subtitle-tools'));
+    expect(await screen.findByTestId('tools-palette')).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+
+    await userEvent.click(screen.getByTestId('subtitle-command-palette'));
+    expect(await screen.findByTestId('palette-delete-cue')).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
+    expect(screen.getByTestId('palette-draw-rectangle')).not.toHaveAttribute(
+      'aria-disabled'
+    );
+  });
+
+  it('runs host commands too', async () => {
+    const help = vi.fn();
+    renderEditor({
+      commands: [{id: 'help', label: 'Open help', group: 'Support', run: help}],
+    });
+    await screen.findByTestId('event-grid');
+
+    fireEvent.keyDown(window, {key: 'k', metaKey: true});
+    await userEvent.type(
+      await screen.findByTestId('command-palette-input'),
+      'help{Enter}'
+    );
+    await waitFor(() => expect(help).toHaveBeenCalled());
+  });
+});

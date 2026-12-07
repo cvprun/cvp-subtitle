@@ -23,6 +23,10 @@ export function stepVideoFrame(
   video.currentTime = stepFrame(video.currentTime, frameSeconds, direction, duration);
 }
 
+export function seekVideo(video: HTMLVideoElement, seconds: number): void {
+  video.currentTime = seconds;
+}
+
 export function setPlaybackRate(video: HTMLVideoElement, rate: number): void {
   video.playbackRate = rate;
 }

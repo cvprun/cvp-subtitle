@@ -227,6 +227,14 @@
     "inspectorFadeOut": "나감(ms)",
     "inspectorFadeComplex": "일곱 값의 \\fade 를 쓰는 줄입니다. 글 상자에서 고칩니다.",
     "anchorLabel": "기준점",
-    "anchorMoving": "\\move 로 움직임"
+    "anchorMoving": "\\move 로 움직임",
+    "commandPalette": "명령 찾기",
+    "palettePlaceholder": "명령 이름을 입력합니다",
+    "paletteEmpty": "맞는 명령이 없습니다.",
+    "commandPlayPause": "재생/일시 정지",
+    "commandStylesTab": "스타일 탭 열기",
+    "commandGroupFile": "파일",
+    "commandGroupView": "보기",
+    "commandGroupShape": "도형"
   }
 }

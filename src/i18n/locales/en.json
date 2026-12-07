@@ -227,6 +227,14 @@
     "inspectorFadeOut": "Out (ms)",
     "inspectorFadeComplex": "This line uses the seven-value \\fade; edit it in the text.",
     "anchorLabel": "Anchor",
-    "anchorMoving": "Moves with \\move"
+    "anchorMoving": "Moves with \\move",
+    "commandPalette": "Find a command",
+    "palettePlaceholder": "Type a command name",
+    "paletteEmpty": "No command matches.",
+    "commandPlayPause": "Play/Pause",
+    "commandStylesTab": "Open the styles tab",
+    "commandGroupFile": "File",
+    "commandGroupView": "View",
+    "commandGroupShape": "Shapes"
   }
 }

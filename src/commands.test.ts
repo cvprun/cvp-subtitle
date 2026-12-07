@@ -1,6 +1,7 @@
 import {describe, expect, it, vi} from 'vitest';
 
 import {
+  filterCommands,
   findCommandForKey,
   formatShortcut,
   hasModifier,
@@ -94,5 +95,38 @@ describe('isTypingTarget', () => {
     expect(isTypingTarget(document.createElement('button'))).toBe(false);
     expect(isTypingTarget(window)).toBe(false);
     expect(isTypingTarget(null)).toBe(false);
+  });
+});
+
+describe('filterCommands', () => {
+  const run = () => {};
+  const COMMANDS = [
+    {id: 'save', label: 'Save', group: 'file', run},
+    {id: 'shift', label: 'Shift times', group: 'tools', run},
+    {id: 'play', label: 'Play/Pause', group: 'playback', keywords: 'space', run},
+    {id: 'style', label: 'Open the styles tab', group: 'view', run},
+    {id: 'raw', label: 'Edit raw ASS', group: 'tools', run},
+  ];
+  const ids = (query: string, label?: (group: string | undefined) => string) =>
+    filterCommands(COMMANDS, query, label).map(command => command.id);
+
+  it('keeps everything for an empty query', () => {
+    expect(ids('  ')).toEqual(['save', 'shift', 'play', 'style', 'raw']);
+  });
+
+  it('ranks a leading match, then a word, then anywhere', () => {
+    expect(ids('s')).toEqual(['save', 'shift', 'style', 'play', 'raw']);
+    expect(ids('pause')).toEqual(['play']);
+    expect(ids('aw')).toEqual(['raw']);
+  });
+
+  it('finds by group name, keywords and scattered letters', () => {
+    expect(ids('space')).toEqual(['play']);
+    expect(ids('도구', group => (group === 'tools' ? '도구' : ''))).toEqual([
+      'shift',
+      'raw',
+    ]);
+    expect(ids('ots')).toEqual(['style']);
+    expect(ids('zzz')).toEqual([]);
   });
 });

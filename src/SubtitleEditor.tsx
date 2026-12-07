@@ -9,6 +9,7 @@ import {
 } from 'react';
 
 import {
+  Command as CommandIcon,
   MessageSquarePlus,
   Palette,
   PanelRightClose,
@@ -19,6 +20,7 @@ import {
   Undo2,
 } from 'lucide-react';
 
+import CommandPalette from '@/components/CommandPalette';
 import CueAnchors from '@/components/CueAnchors';
 import CueInspector from '@/components/CueInspector';
 import CueList from '@/components/CueList';
@@ -43,7 +45,7 @@ import ShapeInspector from '@/components/ShapeInspector';
 import ShiftTimesDialog from '@/components/ShiftTimesDialog';
 import StyleEditor from '@/components/StyleEditor';
 import SubtitleTimeline from '@/components/SubtitleTimeline';
-import {stepVideoFrame} from '@/components/video-actions';
+import {seekVideo, stepVideoFrame, togglePlayback} from '@/components/video-actions';
 import VideoStage from '@/components/VideoStage';
 import type {ColorScheme} from '@/hooks/useColorScheme';
 import {useFrameDuration} from '@/hooks/useFrameDuration';
@@ -219,11 +221,6 @@ export default function SubtitleEditor({
   const [videoEl, setVideoEl] = useState<HTMLVideoElement | null>(null);
   // 전체 화면으로 키울 무대(영상 + 자막 + 도형).
   const [stageEl, setStageEl] = useState<HTMLDivElement | null>(null);
-  // 탐색은 요소를 직접 고친다 — 상태 값은 고치지 않는 것이라 ref 거울을 둔다.
-  const videoElRef = useRef<HTMLVideoElement | null>(null);
-  useEffect(() => {
-    videoElRef.current = videoEl;
-  }, [videoEl]);
   const [aspect, setAspect] = useState<number | null>(null);
   const [duration, setDuration] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
@@ -239,6 +236,7 @@ export default function SubtitleEditor({
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   // 1024px 이상에서만 접는다. 상태는 저장하지 않는다.
   const [inspectorOpen, setInspectorOpen] = useState(true);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const [inspectorTab, setInspectorTab] = useState<'properties' | 'styles'>(
     'properties'
   );
@@ -351,11 +349,13 @@ export default function SubtitleEditor({
   }, [videoEl]);
 
   // 동영상이 없어도 재생 위치(타임라인의 바늘)는 옮긴다. 새 큐가 그 시각에 생긴다.
-  const seek = useCallback((seconds: number) => {
-    const el = videoElRef.current;
-    if (el) el.currentTime = seconds;
-    setCurrentTime(seconds);
-  }, []);
+  const seek = useCallback(
+    (seconds: number) => {
+      if (videoEl) seekVideo(videoEl, seconds);
+      setCurrentTime(seconds);
+    },
+    [videoEl]
+  );
 
   // 한 프레임 옮기기. 영상이 없으면 1/30초씩 재생 위치를 옮긴다.
   const frameSeconds = useFrameDuration(videoEl);
@@ -637,12 +637,195 @@ export default function SubtitleEditor({
     stepFrameBy,
   ]);
 
+  const drawLabels = useMemo(
+    () => ({
+      draw: t('subtitleEditor.shapeDraw'),
+      cancel: t('subtitleEditor.shapeDrawCancel'),
+      polygon: t('subtitleEditor.shapePolygon'),
+      polyline: t('subtitleEditor.shapePolyline'),
+      rectangle: t('subtitleEditor.shapeRectangle'),
+      line: t('subtitleEditor.shapeLine'),
+      point: t('subtitleEditor.shapePoint'),
+      circle: t('subtitleEditor.shapeCircle'),
+    }),
+    [t]
+  );
+
+  // 명령 찾기에서 닿는 나머지 편집기 명령. 모두 화면의 단추나 메뉴로도 닿는다.
+  const moreCommands = useMemo<EditorCommand[]>(() => {
+    const editable = !!doc && !readOnly;
+    const selected = doc ? doc.cues.filter(cue => selectedCueIds.includes(cue.id)) : [];
+    const allComments =
+      selected.length > 0 && selected.every(cue => cue.kind === 'comment');
+    const shape = shapeTracks.find(track => track.id === selectedShapeId) ?? null;
+    const kinds: ShapeKind[] = [
+      'rectangle',
+      'circle',
+      'line',
+      'polyline',
+      'polygon',
+      'point',
+    ];
+    return [
+      {
+        id: 'palette',
+        label: t('subtitleEditor.commandPalette'),
+        group: 'tools',
+        shortcut: 'Mod+K',
+        source: 'editor',
+        run: () => setPaletteOpen(true),
+      },
+      {
+        id: 'play-pause',
+        label: t('subtitleEditor.commandPlayPause'),
+        group: 'playback',
+        keywords: 'space k',
+        source: 'editor',
+        disabled: !videoEl,
+        run: () => {
+          if (videoEl) togglePlayback(videoEl);
+        },
+      },
+      {
+        id: 'previous-cue',
+        label: t('subtitleEditor.playerPreviousCue'),
+        group: 'playback',
+        source: 'editor',
+        disabled: !doc,
+        run: () => goToCue(-1),
+      },
+      {
+        id: 'next-cue',
+        label: t('subtitleEditor.playerNextCue'),
+        group: 'playback',
+        source: 'editor',
+        disabled: !doc,
+        run: () => goToCue(1),
+      },
+      {
+        id: 'add-cue',
+        label: t('subtitleEditor.stageAddCue'),
+        group: 'cue',
+        source: 'editor',
+        disabled: !editable,
+        run: () => addCue({start: currentTime, end: currentTime + 2}),
+      },
+      {
+        id: 'duplicate-cue',
+        label: t('subtitleEditor.duplicateCue'),
+        group: 'cue',
+        source: 'editor',
+        disabled: !editable || activeCueId === null,
+        run: () => {
+          if (activeCueId) duplicateCue(activeCueId);
+        },
+      },
+      {
+        id: 'delete-cue',
+        label: t('subtitleEditor.deleteCue'),
+        group: 'cue',
+        source: 'editor',
+        disabled: !editable || selectedCueIds.length === 0,
+        run: () => removeCues(selectedCueIds),
+      },
+      {
+        id: 'toggle-comment',
+        label: allComments
+          ? t('subtitleEditor.gridMakeDialogue')
+          : t('subtitleEditor.gridMakeComment'),
+        group: 'cue',
+        source: 'editor',
+        disabled: !editable || selectedCueIds.length === 0,
+        run: () => setCueKind(selectedCueIds, allComments ? 'dialogue' : 'comment'),
+      },
+      {
+        id: 'styles-tab',
+        label: t('subtitleEditor.commandStylesTab'),
+        group: 'view',
+        source: 'editor',
+        disabled: !doc,
+        run: () => {
+          setInspectorOpen(true);
+          setInspectorTab('styles');
+        },
+      },
+      {
+        id: 'toggle-inspector',
+        label: inspectorOpen
+          ? t('subtitleEditor.inspectorHide')
+          : t('subtitleEditor.inspectorShow'),
+        group: 'view',
+        source: 'editor',
+        disabled: !doc,
+        run: () => setInspectorOpen(open => !open),
+      },
+      ...kinds.map((kind): EditorCommand => ({
+        id: `draw-${kind}`,
+        label: `${drawLabels.draw}: ${drawLabels[kind]}`,
+        group: 'shape',
+        source: 'editor',
+        disabled: !editable,
+        run: () => setTool(kind),
+      })),
+      {
+        id: 'put-keyframe',
+        label: t('subtitleEditor.shapeKeyframe'),
+        group: 'shape',
+        source: 'editor',
+        disabled: !editable || shape === null,
+        run: () => {
+          if (!shape) return;
+          const points = keyframeShapeAt(shape, currentTime);
+          if (points) putShapeKeyframe(shape.id, currentTime, points);
+        },
+      },
+    ];
+  }, [
+    t,
+    doc,
+    readOnly,
+    selectedCueIds,
+    activeCueId,
+    shapeTracks,
+    selectedShapeId,
+    videoEl,
+    currentTime,
+    inspectorOpen,
+    drawLabels,
+    goToCue,
+    addCue,
+    duplicateCue,
+    removeCues,
+    setCueKind,
+    putShapeKeyframe,
+  ]);
+
   const allCommands = useMemo<EditorCommand[]>(
     () => [
       ...editorCommands,
+      ...moreCommands,
       ...(commands ?? []).map(command => ({...command, source: 'host' as const})),
     ],
-    [editorCommands, commands]
+    [editorCommands, moreCommands, commands]
+  );
+  const paletteCommands = useMemo(
+    () =>
+      allCommands.filter(
+        command => !(command.source === 'editor' && command.id === 'palette')
+      ),
+    [allCommands]
+  );
+  const commandGroups = useMemo(
+    () => ({
+      file: t('subtitleEditor.commandGroupFile'),
+      edit: t('subtitleEditor.shortcutGroupEdit'),
+      tools: t('subtitleEditor.tools'),
+      cue: t('subtitleEditor.shortcutGroupCue'),
+      playback: t('subtitleEditor.shortcutGroupPlayback'),
+      view: t('subtitleEditor.commandGroupView'),
+      shape: t('subtitleEditor.commandGroupShape'),
+    }),
+    [t]
   );
   const commandsRef = useRef(allCommands);
   useEffect(() => {
@@ -730,20 +913,6 @@ export default function SubtitleEditor({
       hint: t('subtitleEditor.rawHint'),
       parseError: t('subtitleEditor.rawParseError'),
       dirty: t('subtitleEditor.rawDirty'),
-    }),
-    [t]
-  );
-
-  const drawLabels = useMemo(
-    () => ({
-      draw: t('subtitleEditor.shapeDraw'),
-      cancel: t('subtitleEditor.shapeDrawCancel'),
-      polygon: t('subtitleEditor.shapePolygon'),
-      polyline: t('subtitleEditor.shapePolyline'),
-      rectangle: t('subtitleEditor.shapeRectangle'),
-      line: t('subtitleEditor.shapeLine'),
-      point: t('subtitleEditor.shapePoint'),
-      circle: t('subtitleEditor.shapeCircle'),
     }),
     [t]
   );
@@ -1081,9 +1250,27 @@ export default function SubtitleEditor({
             <span className="flex-1 truncate">{t('subtitleEditor.commandFind')}</span>
             <kbd className="font-mono text-[10px]">{formatShortcut('Mod+F')}</kbd>
           </button>
+          <Hint
+            label={`${t('subtitleEditor.commandPalette')} (${formatShortcut('Mod+K')})`}
+          >
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8"
+              aria-label={t('subtitleEditor.commandPalette')}
+              disabled={!doc}
+              onClick={() => setPaletteOpen(true)}
+              data-testid="subtitle-command-palette"
+            >
+              <CommandIcon className="h-4 w-4" aria-hidden="true" />
+            </Button>
+          </Hint>
           <ToolsMenu
             label={t('subtitleEditor.tools')}
-            tools={editorCommands.filter(command => command.group === 'tools')}
+            tools={allCommands.filter(
+              command => command.source === 'editor' && command.group === 'tools'
+            )}
             hostCommands={commands}
           />
           <Hint
@@ -1450,6 +1637,17 @@ export default function SubtitleEditor({
       {/* 문서를 다 읽기 전에는 열 것이 없다. */}
       {doc && (
         <>
+          <CommandPalette
+            open={paletteOpen}
+            onOpenChange={setPaletteOpen}
+            commands={paletteCommands}
+            groupLabels={commandGroups}
+            labels={{
+              title: t('subtitleEditor.commandPalette'),
+              placeholder: t('subtitleEditor.palettePlaceholder'),
+              empty: t('subtitleEditor.paletteEmpty'),
+            }}
+          />
           <Dialog open={rawOpen} onOpenChange={setRawOpen}>
             <DialogContent
               className="max-h-[85vh] max-w-4xl overflow-hidden"

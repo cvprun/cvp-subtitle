@@ -41,7 +41,8 @@ npm i @cvprun/subtitle react react-dom i18next react-i18next
   붙인 것이다. 멈춘 화면에서도 아래쪽 자막을 가리지 않는다. `controls="native"` · `"none"` 으로 바꾼다.
 - 렌더러는 [jassub](https://github.com/ThaUnknown/jassub)(libass 의 WebAssembly, 워커 안)다. 엄격한 CSP 에는
   `script-src` 의 `'wasm-unsafe-eval'` 과 `worker-src` 의 `blob:` 이 필요하다.
-- host 의 명령(`commands`)은 편집기의 "도구" 메뉴와 단축키에 들어간다. 편집기의 단축키와 겹치면 편집기 것이 이긴다.
+- host 의 명령(`commands`)은 편집기의 "도구" 메뉴 · 단축키 · 명령 찾기(Ctrl/⌘+K)에 들어간다. 편집기의 단축키와 겹치면
+  편집기 것이 이긴다.
 - 편집기는 한 페이지에 하나다(상태가 모듈 수준의 스토어에 있다).
 
 ## 스크립트
