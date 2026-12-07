@@ -19,6 +19,7 @@ import {
   Undo2,
 } from 'lucide-react';
 
+import CueAnchors from '@/components/CueAnchors';
 import CueInspector from '@/components/CueInspector';
 import CueList from '@/components/CueList';
 import Inspector, {InspectorEmpty} from '@/components/Inspector';
@@ -49,6 +50,7 @@ import {useFrameDuration} from '@/hooks/useFrameDuration';
 import {useSubtitleI18n} from '@/i18n/useSubtitleI18n';
 import {isBakedCue} from '@/lib/bake';
 import {playResolution} from '@/lib/document';
+import {cuesAt} from '@/lib/anchor';
 import {errorMessage} from '@/lib/errors';
 import {DEFAULT_FRAME_SECONDS, nextCue, previousCue, stepFrame} from '@/lib/player';
 import {
@@ -65,6 +67,7 @@ import {
   type ShapeTrack,
 } from '@/lib/shapes';
 import {DEFAULT_ASPECT, videoAspect} from '@/lib/stage';
+import {setPositionTag} from '@/lib/tags';
 import {
   activeCue as selectActiveCue,
   currentAssText,
@@ -245,12 +248,27 @@ export default function SubtitleEditor({
 
   const assText = doc ? currentAssText({...useSubtitleEditor.getState(), doc}) : '';
   const previewText = useDebounced(assText, PREVIEW_DEBOUNCE_MS);
+  // 미리보기에서 기준점을 끄는 동안의 줄 글. 미리보기는 이것을 곧바로 그린다(늦추지 않는다).
+  const [anchorDraft, setAnchorDraft] = useState<{id: string; text: string} | null>(
+    null
+  );
+  const draftAssText = useMemo(() => {
+    if (!anchorDraft || !doc) return null;
+    const cues = doc.cues.map(cue =>
+      cue.id === anchorDraft.id ? {...cue, text: anchorDraft.text} : cue
+    );
+    return currentAssText({...useSubtitleEditor.getState(), doc: {...doc, cues}});
+  }, [anchorDraft, doc]);
   const dirty = useSubtitleEditor(selectIsDirty);
   const editedCue = useSubtitleEditor(selectActiveCue);
   // 베이킹 산출물은 도형 트랙에서 파생된 것이라 큐 목록·타임라인에서 감춘다.
   const authoredCues = useMemo(
     () => (doc ? doc.cues.filter(cue => !isBakedCue(cue)) : []),
     [doc]
+  );
+  const visibleCues = useMemo(
+    () => cuesAt(authoredCues, currentTime),
+    [authoredCues, currentTime]
   );
   const timelineDuration =
     duration > 0
@@ -840,6 +858,14 @@ export default function SubtitleEditor({
     [t]
   );
 
+  const anchorLabels = useMemo(
+    () => ({
+      anchor: t('subtitleEditor.anchorLabel'),
+      moving: t('subtitleEditor.anchorMoving'),
+    }),
+    [t]
+  );
+
   const multiLabels = useMemo(
     () => ({
       selected: t('subtitleEditor.multiSelected'),
@@ -1181,7 +1207,7 @@ export default function SubtitleEditor({
                   <PreviewPlayer
                     controls="none"
                     video={video}
-                    assText={previewText}
+                    assText={draftAssText ?? previewText}
                     fallbackFontUrl={fallbackFontUrl}
                     onVideoElement={handleVideoElement}
                   />
@@ -1203,6 +1229,31 @@ export default function SubtitleEditor({
                     putShapeKeyframe(trackId, currentTime, points)
                   }
                 />
+                {/* 도형을 그리거나 고르는 동안에는 자막 손잡이를 숨긴다. */}
+                {tool === null && selectedShapeId === null && (
+                  <CueAnchors
+                    cues={visibleCues}
+                    styles={doc?.styles}
+                    playRes={playRes}
+                    selectedId={activeCueId}
+                    readOnly={readOnly}
+                    labels={anchorLabels}
+                    onSelect={selectCue}
+                    onDraft={(id, position) => {
+                      const cue = visibleCues.find(item => item.id === id);
+                      setAnchorDraft(
+                        cue && position
+                          ? {id, text: setPositionTag(cue.text, position)}
+                          : null
+                      );
+                    }}
+                    onMove={(id, position) => {
+                      const cue = visibleCues.find(item => item.id === id);
+                      if (cue)
+                        updateCue(id, {text: setPositionTag(cue.text, position)});
+                    }}
+                  />
+                )}
               </VideoStage>
 
               {/* 미리보기 아래 한 줄. 높이가 고정이라 도구를 골라도 미리보기 크기가 흔들리지 않는다. */}

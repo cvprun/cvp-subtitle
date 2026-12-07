@@ -1303,3 +1303,58 @@ describe('SubtitleEditor position fields', () => {
     );
   });
 });
+
+describe('SubtitleEditor anchor handles', () => {
+  it('drops a dragged anchor where the position fields say it is', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      right: 640,
+      bottom: 360,
+      width: 640,
+      height: 360,
+      toJSON: () => ({}),
+    } as DOMRect);
+    try {
+      renderEditor();
+      await screen.findByTestId('event-grid');
+      // 첫 줄(1–3초)이 보이는 자리로 가서 고른다.
+      await userEvent.click(screen.getByTestId('player-next-cue'));
+      const handle = await screen.findByTestId('cue-anchor');
+      expect(handle).toHaveAttribute('data-selected', 'true');
+
+      fireEvent.pointerDown(handle, {
+        button: 0,
+        clientX: 100,
+        clientY: 100,
+        pointerId: 1,
+      });
+      fireEvent.pointerMove(handle, {clientX: 120, clientY: 90, pointerId: 1});
+      fireEvent.pointerUp(handle, {clientX: 120, clientY: 90, pointerId: 1});
+
+      await waitFor(() =>
+        expect(screen.getByTestId('cue-position-x')).toHaveValue(
+          screen.getByTestId('cue-anchor').dataset.x
+        )
+      );
+      expect(screen.getByTestId('cue-position-y')).toHaveValue(
+        screen.getByTestId('cue-anchor').dataset.y
+      );
+      expect(cueTextValue()).toMatch(/^\{\\pos\(\d+,\d+\)\}첫 줄$/);
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('hides the handles while drawing a shape', async () => {
+    renderEditor();
+    await screen.findByTestId('event-grid');
+    await userEvent.click(screen.getByTestId('player-next-cue'));
+    expect(await screen.findByTestId('cue-anchors')).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId('shape-draw-menu'));
+    await userEvent.click(await screen.findByTestId('shape-tool-rectangle'));
+    expect(screen.queryByTestId('cue-anchors')).toBeNull();
+  });
+});

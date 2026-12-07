@@ -15,6 +15,7 @@ export * from '@/lib/cps';
 export * from '@/lib/search';
 export * from '@/lib/grid';
 export * from '@/lib/stage';
+export * from '@/lib/anchor';
 // 도형 트랙과 굽기 · 사이드카.
 export * from '@/lib/shapes';
 export * from '@/lib/bake';

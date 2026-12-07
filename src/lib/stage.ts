@@ -50,3 +50,33 @@ export function videoAspect(video: VideoSize | null): number | null {
   if (!video || !video.videoWidth || !video.videoHeight) return null;
   return video.videoWidth / video.videoHeight;
 }
+
+/** 문서 좌표(PlayRes)를 상자 안의 비율(0–1)로. 상자의 크기와 상관없이 손잡이를 놓는다. */
+export function documentToFraction(
+  point: {x: number; y: number},
+  playRes: {width: number; height: number}
+): {x: number; y: number} {
+  return {
+    x: playRes.width > 0 ? point.x / playRes.width : 0,
+    y: playRes.height > 0 ? point.y / playRes.height : 0,
+  };
+}
+
+/** 상자 위에서 움직인 거리(px)를 문서 좌표의 거리로. 상자를 재지 못했으면 0 이다. */
+export function boxDeltaToDocument(
+  delta: {x: number; y: number},
+  box: {width: number; height: number},
+  playRes: {width: number; height: number}
+): {x: number; y: number} {
+  return {
+    x: box.width > 0 ? (delta.x * playRes.width) / box.width : 0,
+    y: box.height > 0 ? (delta.y * playRes.height) / box.height : 0,
+  };
+}
+
+/** Shift 끌기: 더 많이 움직인 축으로만 옮긴다. */
+export function lockAxis(delta: {x: number; y: number}): {x: number; y: number} {
+  return Math.abs(delta.x) >= Math.abs(delta.y)
+    ? {x: delta.x, y: 0}
+    : {x: 0, y: delta.y};
+}

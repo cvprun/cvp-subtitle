@@ -225,6 +225,8 @@
     "inspectorFade": "페이드",
     "inspectorFadeIn": "들어옴(ms)",
     "inspectorFadeOut": "나감(ms)",
-    "inspectorFadeComplex": "일곱 값의 \\fade 를 쓰는 줄입니다. 글 상자에서 고칩니다."
+    "inspectorFadeComplex": "일곱 값의 \\fade 를 쓰는 줄입니다. 글 상자에서 고칩니다.",
+    "anchorLabel": "기준점",
+    "anchorMoving": "\\move 로 움직임"
   }
 }

@@ -1,6 +1,13 @@
 import {describe, expect, it} from 'vitest';
 
-import {DEFAULT_ASPECT, fitBox, videoAspect} from '@/lib/stage';
+import {
+  boxDeltaToDocument,
+  DEFAULT_ASPECT,
+  documentToFraction,
+  fitBox,
+  lockAxis,
+  videoAspect,
+} from '@/lib/stage';
 
 describe('fitBox', () => {
   it('fills the width when the container is taller than the ratio', () => {
@@ -51,5 +58,31 @@ describe('videoAspect', () => {
   it('has nothing to report before metadata', () => {
     expect(videoAspect(null)).toBeNull();
     expect(videoAspect({videoWidth: 0, videoHeight: 0} as HTMLVideoElement)).toBeNull();
+  });
+});
+
+describe('anchor coordinates', () => {
+  const RES = {width: 1280, height: 720};
+
+  it('turns document points into box fractions', () => {
+    expect(documentToFraction({x: 640, y: 180}, RES)).toEqual({x: 0.5, y: 0.25});
+  });
+
+  it('turns a drag on the box into document units', () => {
+    expect(boxDeltaToDocument({x: 64, y: -36}, {width: 640, height: 360}, RES)).toEqual(
+      {
+        x: 128,
+        y: -72,
+      }
+    );
+    expect(boxDeltaToDocument({x: 10, y: 10}, {width: 0, height: 0}, RES)).toEqual({
+      x: 0,
+      y: 0,
+    });
+  });
+
+  it('locks a drag to the axis that moved more', () => {
+    expect(lockAxis({x: 10, y: -3})).toEqual({x: 10, y: 0});
+    expect(lockAxis({x: 2, y: -8})).toEqual({x: 0, y: -8});
   });
 });
