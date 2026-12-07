@@ -9,7 +9,8 @@
     "theme": "Theme",
     "addFiles": "Open files",
     "newSubtitle": "New subtitle",
-    "samples": "Samples"
+    "samples": "Samples",
+    "file": "File"
   },
   "theme": {
     "light": "Light",
@@ -68,5 +69,11 @@
       "testPattern": "An ASS subtitle with three styles, override tags, Korean lines and a moving shape track over a test pattern video.",
       "fromSrt": "An SRT subtitle over the same video. The editor converts it to ASS."
     }
+  },
+  "commands": {
+    "file": "File",
+    "view": "View",
+    "help": "Help",
+    "openSample": "Open sample: {{name}}"
   }
 }

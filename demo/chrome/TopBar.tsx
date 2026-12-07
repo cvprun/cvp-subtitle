@@ -22,7 +22,29 @@ import {
 export const REPOSITORY_URL = 'https://github.com/cvprun/cvp-subtitle';
 export const HOME_URL = 'https://www.cvp.run';
 
-/** 위 띠: CVP 로고(홈페이지) · 앱 이름 · 파일 열기 · 새 자막 · 견본 · 언어 · 테마 · 저장소. */
+/** CVP 로고(홈페이지 링크)와 앱 이름. 빈 화면의 위 띠와 편집 화면의 머리 막대가 함께 쓴다. */
+export function Brand() {
+  const {t} = useTranslation();
+  return (
+    <>
+      <a
+        href={HOME_URL}
+        target="_blank"
+        rel="noreferrer"
+        aria-label={t('app.home')}
+        className="shrink-0 rounded-sm text-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
+      >
+        <CvpLogo className="h-6 w-auto" />
+      </a>
+      <h1 className="mr-1 shrink-0 text-sm font-semibold">{t('app.title')}</h1>
+    </>
+  );
+}
+
+/**
+ * 빈 화면의 위 띠: 로고 · 앱 이름 · 파일 열기 · 새 자막 · 견본 · 언어 · 테마 · 저장소. 편집 화면에서는 그리지 않고
+ * 편집기의 머리 막대 한 줄에 합친다(`EditorScreen`).
+ */
 export default function TopBar({
   onAddFiles,
   onNewSubtitle,
@@ -35,16 +57,7 @@ export default function TopBar({
   const {t} = useTranslation();
   return (
     <header className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
-      <a
-        href={HOME_URL}
-        target="_blank"
-        rel="noreferrer"
-        aria-label={t('app.home')}
-        className="rounded-sm text-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
-      >
-        <CvpLogo className="h-6 w-auto" />
-      </a>
-      <h1 className="mr-2 text-sm font-semibold">{t('app.title')}</h1>
+      <Brand />
       <Button variant="outline" size="sm" onClick={onAddFiles} data-testid="add-files">
         <FolderOpen className="size-4" aria-hidden />
         {t('topbar.addFiles')}

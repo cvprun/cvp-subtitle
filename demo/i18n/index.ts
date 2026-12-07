@@ -13,6 +13,12 @@ export const DEMO_NS = 'demo';
 export const SUPPORTED_LANGUAGES = ['ko', 'en'] as const;
 export type Language = (typeof SUPPORTED_LANGUAGES)[number];
 
+// 언어 이름은 그 언어로 적는다. 지금 언어를 못 읽는 사람도 자기 언어를 찾는다.
+export const LANGUAGE_LABELS: Record<(typeof SUPPORTED_LANGUAGES)[number], string> = {
+  ko: '한국어',
+  en: 'English',
+};
+
 i18n.on('languageChanged', language => {
   document.documentElement.lang = i18n.resolvedLanguage ?? language;
 });

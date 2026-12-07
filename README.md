@@ -20,14 +20,16 @@ video and export ASS. Files never leave your device.
   alone starts an empty subtitle; a subtitle alone is edited without a video.
 - **Samples**: with nothing open, pick a bundled sample (a test pattern video with an ASS subtitle and
   a shape track, or the same video with an SRT) to start right away. The **Samples** menu in the top
-  bar opens them too.
-- **Editor**: preview with the rendered subtitle and shapes, timeline, cue box with tag toolbar, cue
-  grid, styles, raw ASS, find and replace, time shifting, undo and redo, and shape tracks
-  (rectangle, circle, line, polyline, polygon, point) with keyframes.
+  bar (or **File → Samples** while editing) opens them too.
+- **Editor**: a cue list, the preview with the rendered subtitle and shapes, and a properties panel
+  (cue, shape or styles) above a full-width timeline with a shape lane. Find and replace bar, time
+  shifting, raw ASS, undo and redo, and shape tracks (rectangle, circle, line, polyline, polygon,
+  point) with keyframes.
 - **Memory only**: everything lives in the tab. Reloading or closing it loses the work, and the
   browser asks first while there is unexported work.
-- **Export**: downloads `<name>.ass` (shapes baked in, so any ASS player shows them) and, when there
-  are shapes, `<name>.shapes.json`. Drop both again with the video to keep editing.
+- **Export** (button, **File** menu or Ctrl/⌘+S): downloads `<name>.ass` (shapes baked in, so any
+  ASS player shows them) and, when there are shapes, `<name>.shapes.json`. Drop both again with the
+  video to keep editing.
 
 ## Library
 

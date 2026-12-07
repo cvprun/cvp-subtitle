@@ -9,7 +9,8 @@
     "theme": "테마",
     "addFiles": "파일 열기",
     "newSubtitle": "새 자막",
-    "samples": "견본"
+    "samples": "견본",
+    "file": "파일"
   },
   "theme": {
     "light": "밝게",
@@ -68,5 +69,11 @@
       "testPattern": "시험 패턴 영상에 스타일 셋 · 태그 · 한글 줄과 움직이는 도형 트랙을 얹은 ASS 자막입니다.",
       "fromSrt": "같은 영상에 SRT 자막을 얹었습니다. 편집기가 ASS 로 바꿔 엽니다."
     }
+  },
+  "commands": {
+    "file": "파일",
+    "view": "보기",
+    "help": "도움말",
+    "openSample": "견본 열기: {{name}}"
   }
 }

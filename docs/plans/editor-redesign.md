@@ -157,7 +157,7 @@ phase 마다 아래를 차례로 하고, 끝나면 다음 phase 로 넘어가 �
 - [x] Phase 5 — 도형 재배치
 - [x] Phase 6 — 머리 막대 · 도구 메뉴 · 호스트 명령
 - [x] Phase 7 — 찾기 · 바꾸기 막대
-- [ ] Phase 8 — 데모: 위 띠 합치기와 내보내기 하나
+- [x] Phase 8 — 데모: 위 띠 합치기와 내보내기 하나
 - [ ] Phase 9 — 태그를 숨긴 글 편집
 - [ ] Phase 10 — 타임라인 도형 트랙 끌기
 - [ ] Phase 11 — 자체 재생 막대
@@ -319,17 +319,17 @@ Phase 1~8 은 있는 기능의 자리를 옮기는 일이고, Phase 9~14 는 새
 
 편집 화면의 막대를 한 줄로 만들고 저장과 내보내기를 하나로 합친다.
 
-- [ ] 편집 화면에서는 `TopBar` 를 그리지 않는다(빈 화면에서는 그대로 둔다)
-- [ ] `EditorScreen` 의 `headerStart`: 로고 · 앱 이름 · "파일" 메뉴(파일 열기 `add-files` · 새 자막 `new-subtitle` · 견본
+- [x] 편집 화면에서는 `TopBar` 를 그리지 않는다(빈 화면에서는 그대로 둔다)
+- [x] `EditorScreen` 의 `headerStart`: 로고 · 앱 이름 · "파일" 메뉴(파일 열기 `add-files` · 새 자막 `new-subtitle` · 견본
       `sample-menu`) · 세션 이름(`session-names`). 메뉴 부품은 `demo/ui/` 에 더한다
-- [ ] `headerEnd`: "내보내지 않은 변경"(`unexported`) · 내보내기(`export`)
-- [ ] `commands`: 내보내기(`Mod+S`) · 파일 열기 · 새 자막 · 견본 열기 · 언어 · 테마 · 저장소 링크
-- [ ] `onSave` 를 넘기지 않는다(저장 단추가 없어진다). Ctrl/Cmd+S 는 내보내기 명령이 받는다
-- [ ] 세션 스토어의 `unexported` · `saveSubtitle` 흐름을 "편집기의 바뀜 = 내보내지 않은 변경" 하나로 정리한다. 떠나기
+- [x] `headerEnd`: "내보내지 않은 변경"(`unexported`) · 내보내기(`export`)
+- [x] `commands`: 내보내기(`Mod+S`) · 파일 열기 · 새 자막 · 견본 열기 · 언어 · 테마 · 저장소 링크
+- [x] `onSave` 를 넘기지 않는다(저장 단추가 없어진다). Ctrl/Cmd+S 는 내보내기 명령이 받는다
+- [x] 세션 스토어의 `unexported` · `saveSubtitle` 흐름을 "편집기의 바뀜 = 내보내지 않은 변경" 하나로 정리한다. 떠나기
       확인과 자막을 바꿀 때의 확인은 지금처럼 동작해야 한다
-- [ ] 데모 문구와 `demo/App.test.tsx` · `demo/store/session.test.ts` 를 고친다
-- [ ] `docs/guides/demo-app.md` 의 "흐름" · "위 띠" 를 고친다
-- [ ] 데모는 서버 호출을 더하지 않는다
+- [x] 데모 문구와 `demo/App.test.tsx` · `demo/store/session.test.ts` 를 고친다
+- [x] `docs/guides/demo-app.md` 의 "흐름" · "위 띠" 를 고친다
+- [x] 데모는 서버 호출을 더하지 않는다
 
 끝났다고 보는 기준: 편집 화면의 위 막대가 한 줄이고, 파일로 내보내는 길이 단추 하나와 Ctrl/Cmd+S 다.
 

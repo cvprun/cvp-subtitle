@@ -4,7 +4,7 @@ import {Languages, Monitor, Moon, Sun} from 'lucide-react';
 import {useTranslation} from 'react-i18next';
 
 import {setTheme, THEMES, useTheme, type Theme} from '~/chrome/theme';
-import {SUPPORTED_LANGUAGES} from '~/i18n';
+import {LANGUAGE_LABELS, SUPPORTED_LANGUAGES} from '~/i18n';
 import {
   Select,
   SelectContent,
@@ -17,12 +17,6 @@ const THEME_ICONS: Record<Theme, typeof Sun> = {
   light: Sun,
   dark: Moon,
   system: Monitor,
-};
-
-// 언어 이름은 그 언어로 적는다. 지금 언어를 못 읽는 사람도 자기 언어를 찾는다.
-const LANGUAGE_LABELS: Record<(typeof SUPPORTED_LANGUAGES)[number], string> = {
-  ko: '한국어',
-  en: 'English',
 };
 
 // labeling.cvp.run 의 ThemeSwitcher · LanguageSwitcher 와 같은 네모 단추. 아이콘만 보이고 화살표는 숨긴다.

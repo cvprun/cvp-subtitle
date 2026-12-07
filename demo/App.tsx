@@ -1,4 +1,4 @@
-import {lazy, Suspense, useCallback, useEffect, useRef, useState} from 'react';
+import {lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 
 import {useTranslation} from 'react-i18next';
 import {toast, Toaster} from 'sonner';
@@ -7,7 +7,7 @@ import {
   currentAssText,
   currentShapesText,
   useSubtitleEditor,
-  type SubtitleEditorSavePayload,
+  type SubtitleEditorCommand,
 } from '@cvprun/subtitle';
 import {createEmptyAssText, toSidecar} from '@cvprun/subtitle/core';
 
@@ -15,20 +15,15 @@ import ConfirmDialog from '~/chrome/ConfirmDialog';
 import {downloadJson, downloadText} from '~/chrome/download';
 import DropOverlay from '~/chrome/DropOverlay';
 import EmptyState from '~/chrome/EmptyState';
-import {useIsDark} from '~/chrome/theme';
-import TopBar from '~/chrome/TopBar';
+import {setTheme, THEMES, useIsDark, useTheme} from '~/chrome/theme';
+import TopBar, {REPOSITORY_URL} from '~/chrome/TopBar';
+import {LANGUAGE_LABELS, SUPPORTED_LANGUAGES} from '~/i18n';
 import {useFileDrop} from '~/chrome/useFileDrop';
 import {useLeaveGuard} from '~/chrome/useLeaveGuard';
 import {fetchSampleSet, type DemoSampleSet} from '~/intake/demo-samples';
 import type {IngestResult} from '~/intake/ingest';
-import {
-  markExported,
-  openSubtitle,
-  saveSubtitle,
-  sessionStore,
-  setVideo,
-  useSession,
-} from '~/store/session';
+import {DEMO_SAMPLES} from '~/intake/samples';
+import {openSubtitle, sessionStore, setVideo, useSession} from '~/store/session';
 
 type T = ReturnType<typeof useTranslation>['t'];
 
@@ -57,15 +52,17 @@ function announceSkipped(result: IngestResult, t: T) {
 
 /** 데모 앱: 동영상과 자막 파일을 놓으면 브라우저 메모리에서 편집한다(docs/guides/demo-app.md). */
 export default function App() {
-  const {t} = useTranslation();
+  const {t, i18n} = useTranslation();
   const session = useSession();
   const dark = useIsDark();
+  const theme = useTheme();
   const [editorDirty, setEditorDirty] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
-  const addFiles = () => fileInput.current?.click();
+  const addFiles = useCallback(() => fileInput.current?.click(), []);
 
-  const pendingExport = (session?.unexported ?? false) || editorDirty;
+  // 내보내지 않은 변경 = 편집기의 바뀜. 내보내면 편집기가 그때의 글을 저장한 것으로 표시한다.
+  const pendingExport = editorDirty;
   useLeaveGuard(pendingExport);
 
   // 자막을 버리는 일은 내보내지 않은 변경이 있을 때만 묻는다. 파일 받기(비동기)가 끝난 때의 값을 읽는다.
@@ -130,26 +127,24 @@ export default function App() {
   );
   const onFiles = useCallback((files: File[]) => void ingest(files), [ingest]);
   const {dragging} = useFileDrop(onFiles);
-  const pickSample = (set: DemoSampleSet) =>
-    fetchSampleSet(set)
-      .then(ingest)
-      .catch(() => {
-        toast.error(t('demoSamples.failed', {name: set.name}));
-      });
+  const pickSample = useCallback(
+    (set: DemoSampleSet) =>
+      fetchSampleSet(set)
+        .then(ingest)
+        .catch(() => {
+          toast.error(t('demoSamples.failed', {name: set.name}));
+        }),
+    [ingest, t]
+  );
 
-  const onSave = useCallback(async (payload: SubtitleEditorSavePayload) => {
-    saveSubtitle(sessionStore, payload);
-  }, []);
-
-  /** 지금 편집기의 글자를 저장하고 `<이름>.ass`(도형이 있으면 `<이름>.shapes.json` 도)를 내려받는다. */
-  const exportFiles = () => {
+  /** 지금 편집기의 글을 `<이름>.ass`(도형이 있으면 `<이름>.shapes.json` 도)로 내려받고 바뀜 표시를 지운다. */
+  const exportFiles = useCallback(() => {
     const current = sessionStore.getState().session;
     const editor = useSubtitleEditor.getState();
     if (!current || !editor.doc) return;
     const ass = currentAssText(editor);
     const shapes = editor.shapeTracks;
     editor.markSaved(ass, currentShapesText(editor));
-    saveSubtitle(sessionStore, {ass, shapes});
 
     const files = [`${current.name}.ass`];
     downloadText(files[0], ass);
@@ -159,17 +154,74 @@ export default function App() {
       // 한꺼번에 내려받으면 브라우저가 둘째 파일을 막을 수 있다. 차례로 내려받는다.
       setTimeout(() => downloadJson(files[1], sidecar), 300);
     }
-    markExported(sessionStore);
     toast.success(t('export.done', {files: files.join(', ')}));
-  };
+  }, [t]);
+
+  const newSubtitle = useCallback(() => ask({kind: 'new'}), [ask]);
+
+  /** 편집기의 "도구" 메뉴와 단축키에 넣는 데모의 명령. Ctrl/⌘+S 는 편집기가 저장하지 않으므로 내보내기가 받는다. */
+  const commands = useMemo<SubtitleEditorCommand[]>(
+    () => [
+      {
+        id: 'export',
+        label: t('editor.export'),
+        group: t('commands.file'),
+        shortcut: 'Mod+S',
+        run: exportFiles,
+      },
+      {
+        id: 'add-files',
+        label: t('topbar.addFiles'),
+        group: t('commands.file'),
+        shortcut: 'Mod+O',
+        run: addFiles,
+      },
+      {
+        id: 'new-subtitle',
+        label: t('topbar.newSubtitle'),
+        group: t('commands.file'),
+        run: newSubtitle,
+      },
+      ...DEMO_SAMPLES.map(set => ({
+        id: `sample-${set.id}`,
+        label: t('commands.openSample', {name: set.name}),
+        group: t('commands.file'),
+        run: () => void pickSample(set),
+      })),
+      ...SUPPORTED_LANGUAGES.map(lng => ({
+        id: `language-${lng}`,
+        label: `${t('topbar.language')}: ${LANGUAGE_LABELS[lng]}`,
+        group: t('commands.view'),
+        disabled: i18n.resolvedLanguage === lng,
+        run: () => void i18n.changeLanguage(lng),
+      })),
+      ...THEMES.map(value => ({
+        id: `theme-${value}`,
+        label: `${t('topbar.theme')}: ${t(`theme.${value}`)}`,
+        group: t('commands.view'),
+        disabled: theme === value,
+        run: () => setTheme(value),
+      })),
+      {
+        id: 'repository',
+        label: t('app.repository'),
+        group: t('commands.help'),
+        run: () => void window.open(REPOSITORY_URL, '_blank', 'noopener,noreferrer'),
+      },
+    ],
+    [t, i18n, theme, exportFiles, addFiles, newSubtitle, pickSample]
+  );
 
   return (
     <div className="flex h-full flex-col bg-background text-foreground">
-      <TopBar
-        onAddFiles={addFiles}
-        onNewSubtitle={() => ask({kind: 'new'})}
-        onPickSample={set => void pickSample(set)}
-      />
+      {/* 편집 화면은 위 띠를 따로 두지 않는다 — 편집기의 머리 막대 한 줄에 합친다. */}
+      {!session && (
+        <TopBar
+          onAddFiles={addFiles}
+          onNewSubtitle={newSubtitle}
+          onPickSample={set => void pickSample(set)}
+        />
+      )}
       <main className="flex min-h-0 flex-1 flex-col">
         {session ? (
           <Suspense fallback={null}>
@@ -177,8 +229,11 @@ export default function App() {
               session={session}
               dark={dark}
               pendingExport={pendingExport}
-              onSave={onSave}
+              commands={commands}
               onDirtyChange={setEditorDirty}
+              onAddFiles={addFiles}
+              onNewSubtitle={newSubtitle}
+              onPickSample={set => void pickSample(set)}
               onExport={exportFiles}
             />
           </Suspense>

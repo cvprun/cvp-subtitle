@@ -6,9 +6,7 @@ import {
   baseName,
   closeSession,
   createSessionStore,
-  markExported,
   openSubtitle,
-  saveSubtitle,
   setVideo,
 } from '~/store/session';
 
@@ -34,7 +32,6 @@ describe('session store', () => {
       video: null,
       ass: 'A',
       shapes: [TRACK],
-      unexported: false,
     });
   });
 
@@ -73,20 +70,6 @@ describe('session store', () => {
     const second = store.getState().session;
     expect(second?.key).not.toBe(first?.key);
     expect(second?.video).toEqual(first?.video);
-  });
-
-  it('keeps a save in memory until it is exported', () => {
-    const store = createSessionStore();
-    openSubtitle(store, {name: 'talk', ass: 'A'});
-    saveSubtitle(store, {ass: 'A2', shapes: [TRACK]});
-    expect(store.getState().session).toMatchObject({
-      ass: 'A2',
-      shapes: [TRACK],
-      unexported: true,
-    });
-
-    markExported(store);
-    expect(store.getState().session?.unexported).toBe(false);
   });
 
   it('releases the video address when closed', () => {

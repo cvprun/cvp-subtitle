@@ -15,11 +15,12 @@ export interface Session {
   /** 내보낼 파일의 이름(확장자 없음). */
   name: string;
   video: SessionVideo | null;
-  /** 마지막으로 저장한 자막(ASS 전문). 편집기의 처음 값이다. */
+  /**
+   * 연 자막(ASS 전문). 편집기의 처음 값이다. 고친 글은 편집기에만 있고, "내보내지 않은 변경" 은 편집기의 바뀜
+   * (`onDirtyChange`)이다. 내보내면 편집기가 그때의 글을 저장한 것으로 표시한다.
+   */
   ass: string;
   shapes: ShapeTrack[];
-  /** 저장했지만 아직 내보내지 않은 변경이 있다. 편집기 안의 저장하지 않은 변경은 편집기가 따로 알린다. */
-  unexported: boolean;
 }
 
 export interface SessionState {
@@ -76,7 +77,6 @@ export function openSubtitle(
       video: current?.video ?? null,
       ass: subtitle.ass,
       shapes: subtitle.shapes ?? [],
-      unexported: false,
     },
   });
 }
@@ -102,28 +102,8 @@ export function setVideo(
           video: next,
           ass: emptyAss(),
           shapes: [],
-          unexported: false,
         },
   });
-}
-
-/** 편집기의 저장. 메모리에 두고 "내보내지 않음" 으로 표시한다. */
-export function saveSubtitle(
-  store: SessionStore,
-  saved: {ass: string; shapes: ShapeTrack[]}
-) {
-  const current = store.getState().session;
-  if (!current) return;
-  store.setState({
-    session: {...current, ass: saved.ass, shapes: saved.shapes, unexported: true},
-  });
-}
-
-/** 내보낸 뒤. */
-export function markExported(store: SessionStore) {
-  const current = store.getState().session;
-  if (!current || !current.unexported) return;
-  store.setState({session: {...current, unexported: false}});
 }
 
 /** 모두 닫는다. 동영상의 주소를 해제한다. */

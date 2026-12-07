@@ -188,18 +188,63 @@ describe('App editing', () => {
     await userEvent.type(await screen.findByTestId('cue-text-editor'), text);
   }
 
-  it('keeps a save in memory and marks it as not exported', async () => {
+  it('folds the top bar into the editor header, with no save button', async () => {
+    render(<App />);
+    await open(file('talk.ass', ASS));
+    await screen.findAllByTestId('event-row');
+
+    const header = screen.getByTestId('subtitle-editor-header');
+    expect(
+      within(header).getByRole('heading', {name: '자막 편집기'})
+    ).toBeInTheDocument();
+    expect(within(header).getByTestId('file-menu')).toBeInTheDocument();
+    expect(within(header).getByTestId('session-names')).toHaveTextContent('talk');
+    expect(within(header).getByTestId('export')).toBeInTheDocument();
+    // 빈 화면의 위 띠는 그리지 않는다.
+    expect(screen.getAllByRole('heading', {name: '자막 편집기'})).toHaveLength(1);
+    expect(screen.queryByTestId('subtitle-save')).toBeNull();
+  });
+
+  it('marks an edit as not exported until it is exported', async () => {
+    vi.useFakeTimers({shouldAdvanceTime: true});
     render(<App />);
     await open(file('talk.ass', ASS));
     expect(screen.queryByTestId('unexported')).toBeNull();
 
     await editFirstCue('!');
     expect(await screen.findByTestId('unexported')).toBeInTheDocument();
-    await userEvent.click(screen.getByTestId('subtitle-save'));
-    await waitFor(() =>
-      expect(sessionStore.getState().session?.ass).toContain('첫 줄!')
-    );
-    expect(screen.getByTestId('unexported')).toBeInTheDocument();
+
+    // Ctrl/⌘+S 는 내보내기다.
+    fireEvent.keyDown(window, {key: 's', ctrlKey: true});
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
+    expect(downloads).toEqual(['talk.ass']);
+    await waitFor(() => expect(screen.queryByTestId('unexported')).toBeNull());
+  });
+
+  it('opens files, a new subtitle and samples from the File menu', async () => {
+    render(<App />);
+    await open(file('talk.ass', ASS));
+    await screen.findAllByTestId('event-row');
+
+    await userEvent.click(screen.getByTestId('file-menu'));
+    expect(await screen.findByTestId('add-files')).toBeInTheDocument();
+    expect(screen.getByTestId('sample-menu')).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId('new-subtitle'));
+    expect(await screen.findByTestId('event-grid-empty')).toBeInTheDocument();
+  });
+
+  it('puts the demo commands in the editor tools menu', async () => {
+    render(<App />);
+    await open(file('talk.ass', ASS));
+    await screen.findAllByTestId('event-row');
+
+    await userEvent.click(screen.getByTestId('subtitle-tools'));
+    expect(await screen.findByTestId('tools-export')).toBeInTheDocument();
+    expect(screen.getByTestId('tools-language-en')).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId('tools-theme-dark'));
+    expect(document.documentElement).toHaveClass('dark');
   });
 
   it('exports the subtitle and its shapes, then clears the mark', async () => {
@@ -213,9 +258,7 @@ describe('App editing', () => {
       await vi.advanceTimersByTimeAsync(500);
     });
     expect(downloads).toEqual(['talk.ass', 'talk.shapes.json']);
-    expect(sessionStore.getState().session?.ass).toContain('첫 줄!');
     await waitFor(() => expect(screen.queryByTestId('unexported')).toBeNull());
-    expect(screen.getByTestId('subtitle-save')).toBeDisabled();
   });
 
   it('exports only the subtitle when there are no shapes', async () => {
@@ -267,7 +310,8 @@ describe('App editing', () => {
     await open(file('talk.ass', ASS));
     await screen.findAllByTestId('event-row');
 
-    await userEvent.click(screen.getByTestId('new-subtitle'));
+    await userEvent.click(screen.getByTestId('file-menu'));
+    await userEvent.click(await screen.findByTestId('new-subtitle'));
     expect(await screen.findByTestId('event-grid-empty')).toBeInTheDocument();
     expect(screen.queryByTestId('confirm-dialog')).toBeNull();
   });
@@ -277,7 +321,8 @@ describe('App editing', () => {
     await open(file('talk.ass', ASS));
     await editFirstCue('!');
 
-    await userEvent.click(screen.getByTestId('new-subtitle'));
+    await userEvent.click(screen.getByTestId('file-menu'));
+    await userEvent.click(await screen.findByTestId('new-subtitle'));
     expect(await screen.findByTestId('confirm-dialog')).toHaveTextContent(
       '새 자막을 시작하시겠습니까?'
     );
