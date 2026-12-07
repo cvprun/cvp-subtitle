@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "tracks": [
+    {
+      "id": "shape_sample_rectangle",
+      "kind": "rectangle",
+      "name": "highlight",
+      "color": "#ff3b30",
+      "opacity": 1,
+      "strokeWidth": 4,
+      "stepMs": 200,
+      "layer": 0,
+      "keyframes": [
+        {
+          "time": 2,
+          "points": [
+            {"x": 40, "y": 60},
+            {"x": 200, "y": 160}
+          ]
+        },
+        {
+          "time": 5,
+          "points": [
+            {"x": 240, "y": 100},
+            {"x": 400, "y": 200}
+          ]
+        },
+        {
+          "time": 8,
+          "points": [
+            {"x": 440, "y": 60},
+            {"x": 600, "y": 160}
+          ]
+        }
+      ]
+    }
+  ]
+}

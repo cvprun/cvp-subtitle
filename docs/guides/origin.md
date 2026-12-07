@@ -75,6 +75,14 @@
 - 쓰지 않게 된 문구(`title` · `loading` · `notFound` · `back` · `hint` · `stampStart` · `stampEnd` · `tabCues`)는
   옮기지 않았다. 재생하지 못하는 동영상의 안내(`videoUnsupported`)를 더했다
 
+### 도형 키프레임
+
+- "현재 시각에 키프레임" 이 키프레임 범위 밖에서도 키프레임을 더한다. 원본은 지금 모양을 `interpolateShape` 로
+  구했는데, 이 함수는 범위 밖에서 null 이라 키프레임이 하나뿐인 트랙(그린 직후)은 다른 시각에 키프레임을 더하지
+  못했다. 범위 밖이면 가까운 끝 키프레임의 모양을 쓰는 `keyframeShapeAt`(`core`)을 더해 그것으로 구한다. 그리는
+  모양(`interpolateShape`)과 굽기는 그대로다 — 트랙은 첫 키프레임부터 끝 키프레임까지만 보인다. E2E 의 도형
+  시나리오(다른 시각에서 키프레임 더하기)를 쓰다 드러났다
+
 ### 시험
 
 - 페이지 시험 57건 가운데 52건을 `src/SubtitleEditor.test.tsx` 로 옮겼다. 뺀 것: 트랙을 찾지 못함 · 읽기 실패(서버) ·

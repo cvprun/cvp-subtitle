@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "tracks": [
+    {
+      "id": "shape_e2e_rectangle",
+      "kind": "rectangle",
+      "name": "box",
+      "color": "#ff3b30",
+      "opacity": 1,
+      "strokeWidth": 3,
+      "stepMs": 500,
+      "layer": 0,
+      "keyframes": [
+        {
+          "time": 0,
+          "points": [
+            {"x": 20, "y": 20},
+            {"x": 120, "y": 100}
+          ]
+        }
+      ]
+    }
+  ]
+}

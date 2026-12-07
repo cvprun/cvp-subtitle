@@ -8,18 +8,29 @@ import {
   LanguageSwitcher,
   ThemeSwitcher,
 } from '~/chrome/Switchers';
+import type {DemoSampleSet} from '~/intake/demo-samples';
+import {DEMO_SAMPLES} from '~/intake/samples';
 import {Button} from '~/ui/button';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '~/ui/select';
 
 export const REPOSITORY_URL = 'https://github.com/cvprun/cvp-subtitle';
 export const HOME_URL = 'https://www.cvp.run';
 
-/** 위 띠: CVP 로고(홈페이지) · 앱 이름 · 파일 열기 · 새 자막 · 언어 · 테마 · 저장소. */
+/** 위 띠: CVP 로고(홈페이지) · 앱 이름 · 파일 열기 · 새 자막 · 견본 · 언어 · 테마 · 저장소. */
 export default function TopBar({
   onAddFiles,
   onNewSubtitle,
+  onPickSample,
 }: {
   onAddFiles: () => void;
   onNewSubtitle: () => void;
+  onPickSample: (set: DemoSampleSet) => void;
 }) {
   const {t} = useTranslation();
   return (
@@ -47,6 +58,29 @@ export default function TopBar({
         <FilePlus2 className="size-4" aria-hidden />
         {t('topbar.newSubtitle')}
       </Button>
+      {/* 고른 뒤에도 값을 두지 않는다 — 같은 견본을 다시 고를 수 있다. */}
+      <Select
+        value=""
+        onValueChange={id => {
+          const set = DEMO_SAMPLES.find(item => item.id === id);
+          if (set) onPickSample(set);
+        }}
+      >
+        <SelectTrigger
+          className="h-7 w-auto gap-1.5 text-xs"
+          aria-label={t('topbar.samples')}
+          data-testid="sample-menu"
+        >
+          <SelectValue placeholder={t('topbar.samples')} />
+        </SelectTrigger>
+        <SelectContent>
+          {DEMO_SAMPLES.map(set => (
+            <SelectItem key={set.id} value={set.id}>
+              {set.name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
       <div className="ml-auto flex items-center gap-2">
         <LanguageSwitcher />
         <ThemeSwitcher />

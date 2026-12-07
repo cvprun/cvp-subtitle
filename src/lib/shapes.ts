@@ -115,6 +115,23 @@ export function interpolateShape(
   return last.points.map(point => ({...point}));
 }
 
+/**
+ * 새 키프레임의 모양. 키프레임 사이면 보간한 모양이고, 범위 밖이면 가장 가까운 끝 키프레임의 모양이다. 그래야
+ * 키프레임이 하나뿐인 트랙에도 다른 시각에 키프레임을 더할 수 있다(`interpolateShape` 는 범위 밖에서 null 이다).
+ */
+export function keyframeShapeAt(
+  track: ShapeTrack,
+  timeSeconds: number
+): ShapePoint[] | null {
+  const frames = sortKeyframes(track.keyframes);
+  if (frames.length === 0) return null;
+  const first = frames[0];
+  const last = frames[frames.length - 1];
+  if (timeSeconds < first.time) return first.points.map(point => ({...point}));
+  if (timeSeconds > last.time) return last.points.map(point => ({...point}));
+  return interpolateShape(track, timeSeconds);
+}
+
 function round(value: number): number {
   return Math.round(value);
 }

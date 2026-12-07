@@ -4,6 +4,9 @@
  *
  * - clip.webm: 320 × 240, 25 fps, 5초 시험 패턴(ffmpeg `testsrc`). 코덱은 VP9 다. Playwright 의 Chromium 은 H.264 를
  *   풀지 못한다
+ *
+ * 같은 폴더의 자막(`talk.srt` 큐 셋 · `talk.ass` 스타일 둘과 큐 둘)과 도형 파일(`talk.shapes.json` 사각형 트랙
+ * 하나)은 손으로 쓴 파일이다.
  */
 import {execFileSync} from 'node:child_process';
 

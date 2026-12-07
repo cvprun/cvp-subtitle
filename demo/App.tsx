@@ -19,6 +19,7 @@ import {useIsDark} from '~/chrome/theme';
 import TopBar from '~/chrome/TopBar';
 import {useFileDrop} from '~/chrome/useFileDrop';
 import {useLeaveGuard} from '~/chrome/useLeaveGuard';
+import {fetchSampleSet, type DemoSampleSet} from '~/intake/demo-samples';
 import type {IngestResult} from '~/intake/ingest';
 import {
   markExported,
@@ -101,9 +102,9 @@ export default function App() {
     [run]
   );
 
-  const onFiles = useCallback(
+  const ingest = useCallback(
     (files: File[]) =>
-      void loadIngest()
+      loadIngest()
         .then(({ingestFiles}) => ingestFiles(files))
         .then(result => {
           // 자막이 없을 때는 자막을 먼저 연다 — 동영상을 먼저 넣으면 빈 자막이 생겼다가 바로 바뀐다.
@@ -127,7 +128,14 @@ export default function App() {
         }),
     [ask, run, t]
   );
+  const onFiles = useCallback((files: File[]) => void ingest(files), [ingest]);
   const {dragging} = useFileDrop(onFiles);
+  const pickSample = (set: DemoSampleSet) =>
+    fetchSampleSet(set)
+      .then(ingest)
+      .catch(() => {
+        toast.error(t('demoSamples.failed', {name: set.name}));
+      });
 
   const onSave = useCallback(async (payload: SubtitleEditorSavePayload) => {
     saveSubtitle(sessionStore, payload);
@@ -157,7 +165,11 @@ export default function App() {
 
   return (
     <div className="flex h-full flex-col bg-background text-foreground">
-      <TopBar onAddFiles={addFiles} onNewSubtitle={() => ask({kind: 'new'})} />
+      <TopBar
+        onAddFiles={addFiles}
+        onNewSubtitle={() => ask({kind: 'new'})}
+        onPickSample={set => void pickSample(set)}
+      />
       <main className="flex min-h-0 flex-1 flex-col">
         {session ? (
           <Suspense fallback={null}>
@@ -171,7 +183,7 @@ export default function App() {
             />
           </Suspense>
         ) : (
-          <EmptyState onAddFiles={addFiles} />
+          <EmptyState onAddFiles={addFiles} onPickSample={pickSample} />
         )}
       </main>
       <input

@@ -36,7 +36,7 @@ import {
 } from '@/lib/search';
 import {
   createShapeTrack,
-  interpolateShape,
+  keyframeShapeAt,
   type ShapeKind,
   type ShapeTrack,
 } from '@/lib/shapes';
@@ -859,7 +859,8 @@ export default function SubtitleEditor({
                   onDeleteTrack={removeShapeTrack}
                   onPutKeyframe={id => {
                     const track = shapeTracks.find(item => item.id === id);
-                    const points = track ? interpolateShape(track, currentTime) : null;
+                    // 범위 밖이면 가까운 끝 키프레임의 모양으로 더한다(키프레임이 하나뿐인 트랙도 늘릴 수 있다).
+                    const points = track ? keyframeShapeAt(track, currentTime) : null;
                     if (points) putShapeKeyframe(id, currentTime, points);
                   }}
                   onRemoveKeyframe={id => removeShapeKeyframe(id, currentTime)}

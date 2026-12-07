@@ -1,0 +1,53 @@
+[Script Info]
+Title: CVP Subtitle sample
+ScriptType: v4.00+
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+PlayResX: 640
+PlayResY: 360
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Arial,26,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,2,1,2,20,20,20,1
+Style: Sign,Arial,20,&H0000FFFF,&H000000FF,&H00000000,&H00000000,1,0,0,0,100,100,0,0,1,2,0,8,20,20,16,1
+Style: Note,Arial,18,&H00FFE0C0,&H000000FF,&H00402000,&H00000000,0,1,0,0,100,100,0,0,3,4,0,1,16,16,16,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 1,0:00:00.00,0:00:10.00,Sign,,0000,0000,0000,,CVP Subtitle 견본
+Dialogue: 0,0:00:00.50,0:00:02.80,Default,해설,0000,0000,0000,,시험 패턴 영상에 얹은 ASS 자막입니다.
+Dialogue: 0,0:00:02.00,0:00:02.20,Default,,0000,0000,0000,cvp-shape:shape_sample_rectangle,{\an7\pos(40,60)\bord0\shad0\1c&H303BFF&\1a&H00&\p1}m 0 0 l 160 0 160 100 0 100{\p0}
+Dialogue: 2,0:00:02.00,0:00:08.00,Note,,0000,0000,0000,,{\pos(24,300)}빨간 상자는 도형 트랙입니다
+Dialogue: 0,0:00:02.20,0:00:02.40,Default,,0000,0000,0000,cvp-shape:shape_sample_rectangle,{\an7\pos(53,62)\bord0\shad0\1c&H303BFF&\1a&H00&\p1}m 0 1 l 160 1 160 101 0 101{\p0}
+Dialogue: 0,0:00:02.40,0:00:02.60,Default,,0000,0000,0000,cvp-shape:shape_sample_rectangle,{\an7\pos(66,65)\bord0\shad0\1c&H303BFF&\1a&H00&\p1}m 1 0 l 161 0 161 100 1 100{\p0}
+Dialogue: 0,0:00:02.60,0:00:02.80,Default,,0000,0000,0000,cvp-shape:shape_sample_rectangle,{\an7\pos(80,68)\bord0\shad0\1c&H303BFF&\1a&H00&\p1}m 0 0 l 160 0 160 100 0 100{\p0}
+Dialogue: 0,0:00:02.80,0:00:03.00,Default,,0000,0000,0000,cvp-shape:shape_sample_rectangle,{\an7\pos(93,70)\bord0\shad0\1c&H303BFF&\1a&H00&\p1}m 0 1 l 160 1 160 101 0 101{\p0}
+Dialogue: 0,0:00:03.00,0:00:03.20,Default,,0000,0000,0000,cvp-shape:shape_sample_rectangle,{\an7\pos(106,73)\bord0\shad0\1c&H303BFF&\1a&H00&\p1}m 1 0 l 161 0 161 100 1 100{\p0}
+Dialogue: 0,0:00:03.00,0:00:05.20,Default,해설,0000,0000,0000,,{\b1}굵게{\b0}, {\i1}기울여{\i0}, {\c&H00FFFF&}색을 바꿔{\r} 적을 수 있습니다.
+Dialogue: 0,0:00:03.20,0:00:03.40,Default,,0000,0000,0000,cvp-shape:shape_sample_rectangle,{\an7\pos(120,76)\bord0\shad0\1c&H303BFF&\1a&H00&\p1}m 0 0 l 160 0 160 100 0 100{\p0}
+Dialogue: 0,0:00:03.40,0:00:03.60,Default,,0000,0000,0000,cvp-shape:shape_sample_rectangle,{\an7\pos(133,78)\bord0\shad0\1c&H303BFF&\1a&H00&\p1}m 0 1 l 160 1 160 101 0 101{\p0}
+Dialogue: 0,0:00:03.60,0:00:03.80,Default,,0000,0000,0000,cvp-shape:shape_sample_rectangle,{\an7\pos(146,81)\bord0\shad0\1c&H303BFF&\1a&H00&\p1}m 1 0 l 161 0 161 100 1 100{\p0}
+Dialogue: 0,0:00:03.80,0:00:04.00,Default,,0000,0000,0000,cvp-shape:shape_sample_rectangle,{\an7\pos(160,84)\bord0\shad0\1c&H303BFF&\1a&H00&\p1}m 0 0 l 160 0 160 100 0 100{\p0}
+Dialogue: 0,0:00:04.00,0:00:04.20,Default,,0000,0000,0000,cvp-shape:shape_sample_rectangle,{\an7\pos(173,86)\bord0\shad0\1c&H303BFF&\1a&H00&\p1}m 0 1 l 160 1 160 101 0 101{\p0}
+Dialogue: 0,0:00:04.20,0:00:04.40,Default,,0000,0000,0000,cvp-shape:shape_sample_rectangle,{\an7\pos(186,89)\bord0\shad0\1c&H303BFF&\1a&H00&\p1}m 1 0 l 161 0 161 100 1 100{\p0}
+Dialogue: 0,0:00:04.40,0:00:04.60,Default,,0000,0000,0000,cvp-shape:shape_sample_rectangle,{\an7\pos(200,92)\bord0\shad0\1c&H303BFF&\1a&H00&\p1}m 0 0 l 160 0 160 100 0 100{\p0}
+Dialogue: 0,0:00:04.60,0:00:04.80,Default,,0000,0000,0000,cvp-shape:shape_sample_rectangle,{\an7\pos(213,94)\bord0\shad0\1c&H303BFF&\1a&H00&\p1}m 0 1 l 160 1 160 101 0 101{\p0}
+Dialogue: 0,0:00:04.80,0:00:05.00,Default,,0000,0000,0000,cvp-shape:shape_sample_rectangle,{\an7\pos(226,97)\bord0\shad0\1c&H303BFF&\1a&H00&\p1}m 1 0 l 161 0 161 100 1 100{\p0}
+Dialogue: 0,0:00:05.00,0:00:05.20,Default,,0000,0000,0000,cvp-shape:shape_sample_rectangle,{\an7\pos(240,100)\bord0\shad0\1c&H303BFF&\1a&H00&\p1}m 0 0 l 160 0 160 100 0 100{\p0}
+Dialogue: 0,0:00:05.20,0:00:05.40,Default,,0000,0000,0000,cvp-shape:shape_sample_rectangle,{\an7\pos(253,97)\bord0\shad0\1c&H303BFF&\1a&H00&\p1}m 0 0 l 160 0 160 100 0 100{\p0}
+Dialogue: 0,0:00:05.40,0:00:05.60,Default,,0000,0000,0000,cvp-shape:shape_sample_rectangle,{\an7\pos(266,94)\bord0\shad0\1c&H303BFF&\1a&H00&\p1}m 1 1 l 161 1 161 101 1 101{\p0}
+Dialogue: 0,0:00:05.50,0:00:07.50,Default,해설,0000,0000,0000,,{\fad(300,300)}나타났다 사라지는 줄
+Dialogue: 0,0:00:05.60,0:00:05.80,Default,,0000,0000,0000,cvp-shape:shape_sample_rectangle,{\an7\pos(280,92)\bord0\shad0\1c&H303BFF&\1a&H00&\p1}m 0 0 l 160 0 160 100 0 100{\p0}
+Dialogue: 0,0:00:05.80,0:00:06.00,Default,,0000,0000,0000,cvp-shape:shape_sample_rectangle,{\an7\pos(293,89)\bord0\shad0\1c&H303BFF&\1a&H00&\p1}m 0 0 l 160 0 160 100 0 100{\p0}
+Dialogue: 0,0:00:06.00,0:00:06.20,Default,,0000,0000,0000,cvp-shape:shape_sample_rectangle,{\an7\pos(306,86)\bord0\shad0\1c&H303BFF&\1a&H00&\p1}m 1 1 l 161 1 161 101 1 101{\p0}
+Dialogue: 0,0:00:06.20,0:00:06.40,Default,,0000,0000,0000,cvp-shape:shape_sample_rectangle,{\an7\pos(320,84)\bord0\shad0\1c&H303BFF&\1a&H00&\p1}m 0 0 l 160 0 160 100 0 100{\p0}
+Dialogue: 0,0:00:06.40,0:00:06.60,Default,,0000,0000,0000,cvp-shape:shape_sample_rectangle,{\an7\pos(333,81)\bord0\shad0\1c&H303BFF&\1a&H00&\p1}m 0 0 l 160 0 160 100 0 100{\p0}
+Dialogue: 0,0:00:06.60,0:00:06.80,Default,,0000,0000,0000,cvp-shape:shape_sample_rectangle,{\an7\pos(346,78)\bord0\shad0\1c&H303BFF&\1a&H00&\p1}m 1 1 l 161 1 161 101 1 101{\p0}
+Dialogue: 0,0:00:06.80,0:00:07.00,Default,,0000,0000,0000,cvp-shape:shape_sample_rectangle,{\an7\pos(360,76)\bord0\shad0\1c&H303BFF&\1a&H00&\p1}m 0 0 l 160 0 160 100 0 100{\p0}
+Dialogue: 0,0:00:07.00,0:00:07.20,Default,,0000,0000,0000,cvp-shape:shape_sample_rectangle,{\an7\pos(373,73)\bord0\shad0\1c&H303BFF&\1a&H00&\p1}m 0 0 l 160 0 160 100 0 100{\p0}
+Dialogue: 0,0:00:07.20,0:00:07.40,Default,,0000,0000,0000,cvp-shape:shape_sample_rectangle,{\an7\pos(386,70)\bord0\shad0\1c&H303BFF&\1a&H00&\p1}m 1 1 l 161 1 161 101 1 101{\p0}
+Dialogue: 0,0:00:07.40,0:00:07.60,Default,,0000,0000,0000,cvp-shape:shape_sample_rectangle,{\an7\pos(400,68)\bord0\shad0\1c&H303BFF&\1a&H00&\p1}m 0 0 l 160 0 160 100 0 100{\p0}
+Dialogue: 0,0:00:07.60,0:00:07.80,Default,,0000,0000,0000,cvp-shape:shape_sample_rectangle,{\an7\pos(413,65)\bord0\shad0\1c&H303BFF&\1a&H00&\p1}m 0 0 l 160 0 160 100 0 100{\p0}
+Dialogue: 0,0:00:07.80,0:00:09.80,Default,해설,0000,0000,0000,,The fallback font draws Korean and Latin text.
+Dialogue: 0,0:00:07.80,0:00:08.00,Default,,0000,0000,0000,cvp-shape:shape_sample_rectangle,{\an7\pos(426,62)\bord0\shad0\1c&H303BFF&\1a&H00&\p1}m 1 1 l 161 1 161 101 1 101{\p0}
+Comment: 0,0:00:09.80,0:00:10.00,Default,,0000,0000,0000,,주석 줄은 그려지지 않습니다

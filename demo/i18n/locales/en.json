@@ -8,7 +8,8 @@
     "language": "Language",
     "theme": "Theme",
     "addFiles": "Open files",
-    "newSubtitle": "New subtitle"
+    "newSubtitle": "New subtitle",
+    "samples": "Samples"
   },
   "theme": {
     "light": "Light",
@@ -55,5 +56,17 @@
   },
   "export": {
     "done": "Downloaded {{files}}"
+  },
+  "demoSamples": {
+    "title": "Start from a sample",
+    "size_one": "{{count}} file · {{size}}",
+    "size_other": "{{count}} files · {{size}}",
+    "loading": "Loading…",
+    "source": "Source · {{license}}",
+    "failed": "Could not open the sample {{name}}.",
+    "sets": {
+      "testPattern": "An ASS subtitle with three styles, override tags, Korean lines and a moving shape track over a test pattern video.",
+      "fromSrt": "An SRT subtitle over the same video. The editor converts it to ASS."
+    }
   }
 }

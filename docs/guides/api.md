@@ -1,0 +1,219 @@
+# 라이브러리 API
+
+`@cvprun/subtitle` 은 진입점 둘과 CSS · 글꼴 파일을 낸다.
+
+| 진입점                                         | 내용                                                                                                                                          |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@cvprun/subtitle`                             | React 부품(`SubtitleEditor` · `SubtitleOverlay` · `PreviewPlayer`) · 편집기 스토어 · 문구 묶음(`subtitleI18n`). `core` 의 것도 모두 다시 낸다 |
+| `@cvprun/subtitle/core`                        | 문서 모델 · 변환 · 도형 굽기. React 와 DOM 을 쓰지 않아 서버 · CLI 에서도 쓴다. 가져오는 패키지는 `ass-compiler` 하나다                       |
+| `@cvprun/subtitle/style.css`                   | 컴파일한 CSS(Tailwind 를 쓰지 않는 소비자)                                                                                                    |
+| `@cvprun/subtitle/theme.css`                   | Tailwind v4 원본 CSS(Tailwind 를 쓰는 소비자)                                                                                                 |
+| `@cvprun/subtitle/fonts/cvp-subtitle-kr.woff2` | 한글 폴백 글꼴(OFL 1.1, 같은 폴더의 `OFL.txt` · `NOTICE.md`)                                                                                  |
+
+설치:
+
+```sh
+npm i @cvprun/subtitle react react-dom i18next react-i18next
+```
+
+## 편집기
+
+`SubtitleEditor` 는 미리보기(동영상 + 자막 + 도형) · 타임라인 · 큐 편집 · 큐 목록 · 스타일 · 원문 · 찾기 · 시간 이동을 한
+화면에 둔다. 서버를 모른다: 처음 자막과 도형은 prop 으로 받고, 저장은 `onSave` 로 돌려준다. 높이가 있는 상자 안에
+그린다(편집기는 상자를 꽉 채운다).
+
+| prop              | 타입                                        | 뜻                                                                                                               |
+| ----------------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `documentKey`     | `string`                                    | 문서를 가리키는 키. 바뀌면 처음 값을 다시 읽고 되돌리기 기록을 비운다. 같은 키에서는 처음 값을 다시 읽지 않는다  |
+| `video`           | `{src, crossOrigin?} \| null`               | 동영상(https · blob 주소). 없으면 무대는 문서 좌표계 비의 빈 상자이고 타임라인은 마지막 큐 뒤로 30초를 더 그린다 |
+| `initialAss`      | `string`                                    | 처음 자막(ASS 전문). SRT · WebVTT 는 `convertToAss` 로 바꿔 넘긴다                                               |
+| `initialShapes`   | `readonly ShapeTrack[]`                     | 처음 도형 트랙(`fromSidecar` 로 읽은 것)                                                                         |
+| `readOnly`        | `boolean`                                   | 저장 단추와 저장 단축키를 숨기고 "읽기 전용" 을 보인다. 화면 안의 편집은 막지 않는다                             |
+| `onSave`          | `(payload: {ass, shapes}) => Promise<void>` | 저장 단추 · Ctrl/Cmd+S. 없으면 둘 다 없다. 끝나면 바뀜 표시를 지우고, 던지면 오류를 머리 막대 아래에 보인다      |
+| `onDirtyChange`   | `(dirty: boolean) => void`                  | 바뀜 상태가 바뀔 때(처음 값 포함). 떠나기 확인 등에 쓴다                                                         |
+| `fallbackFontUrl` | `string`                                    | 한글 폴백 글꼴의 주소. 아래 "글꼴"                                                                               |
+| `colorScheme`     | `'light' \| 'dark'`                         | 원문 편집기의 밝기. 없으면 `<html>` 의 `dark` · `light` 클래스와 OS 설정을 따른다                                |
+| `headerStart`     | `ReactNode`                                 | 머리 막대의 왼쪽(제목 등)                                                                                        |
+| `headerEnd`       | `ReactNode`                                 | 머리 막대의 오른쪽 끝(내보내기 · 돌아가기 등)                                                                    |
+| `className`       | `string`                                    | 바깥 상자의 클래스                                                                                               |
+
+`onSave` 의 `ass` 는 도형이 구워진 ASS 전문이라 어느 플레이어에서나 도형까지 보인다. `shapes` 는 편집할 수 있는 도형
+트랙이다. 다시 열어 이어서 고치려면 `toSidecar(shapes)` 를 `.shapes.json` 으로 따로 두고, 다음에 `fromSidecar` 로 읽어
+`initialShapes` 에 넘긴다. 구운 줄(효과 `cvp-shape:<트랙 id>`)은 편집기의 큐 목록에 보이지 않는다.
+
+### 저장 예제
+
+```tsx
+import {useState} from 'react';
+
+import {
+  SubtitleEditor,
+  convertToAss,
+  detectSubtitleFormat,
+  fromSidecar,
+  toSidecar,
+  type SubtitleEditorSavePayload,
+} from '@cvprun/subtitle';
+import fontUrl from '@cvprun/subtitle/fonts/cvp-subtitle-kr.woff2';
+import '@cvprun/subtitle/style.css';
+
+export function SubtitlePage({
+  track,
+}: {
+  track: {
+    id: string;
+    text: string;
+    fileName: string;
+    sidecar?: unknown;
+    videoUrl: string;
+  };
+}) {
+  const [dirty, setDirty] = useState(false);
+  const format = detectSubtitleFormat(track.text, track.fileName) ?? 'ass';
+
+  async function save({ass, shapes}: SubtitleEditorSavePayload) {
+    await fetch(`/api/subtitles/${track.id}`, {
+      method: 'PUT',
+      headers: {'Content-Type': 'application/json'},
+      // 도형이 없으면 toSidecar 는 null 이다.
+      body: JSON.stringify({ass, shapes: toSidecar(shapes)}),
+    });
+  }
+
+  return (
+    <div style={{height: '100vh'}}>
+      <SubtitleEditor
+        documentKey={track.id}
+        video={{src: track.videoUrl}}
+        initialAss={convertToAss(track.text, format)}
+        initialShapes={track.sidecar ? fromSidecar(track.sidecar) : []}
+        onSave={save}
+        onDirtyChange={setDirty}
+        fallbackFontUrl={fontUrl}
+        headerStart={<span>{dirty ? 'Unsaved' : 'Saved'}</span>}
+      />
+    </div>
+  );
+}
+```
+
+`detectSubtitleFormat` 은 내용으로 먼저 가르고, 모르면 파일 이름의 확장자를 본다. `convertToAss` 는 큐가 하나도 없는
+SRT · WebVTT 에서 던진다. `fromSidecar` 는 모양이 어긋나면 빈 배열이고, `id` · `keyframes` 가 없는 트랙은 버린다.
+
+### 편집기는 한 페이지에 하나
+
+편집기의 상태는 모듈 수준의 스토어(`useSubtitleEditor`, zustand + zundo) 하나에 있다. 한 페이지에 `SubtitleEditor` 를
+둘 그리면 같은 상태를 나눠 쓴다. host 가 편집 중인 글을 직접 읽어야 하면 `useSubtitleEditor.getState()` 와
+`currentAssText` · `currentShapesText` · `isDirty` 를 쓴다(데모의 내보내기가 이렇게 한다).
+
+## 자막만 그리기
+
+편집 없이 `<video>` 위에 ASS 를 그리려면 `SubtitleOverlay` 를 동영상과 같은 크기의 상자에 겹친다.
+
+```tsx
+<div style={{position: 'relative'}}>
+  <video ref={setVideo} src={src} controls />
+  <SubtitleOverlay
+    video={video}
+    assText={ass}
+    fallbackFontUrl={fontUrl}
+    onError={report}
+  />
+</div>
+```
+
+렌더러는 jassub(libass 의 WebAssembly, 워커 안)이다. 영상 프레임(`requestVideoFrameCallback`)에 맞춰 그리므로 멈춘 첫
+화면에는 재생하거나 옮기기 전까지 그리지 않는다. `assText` 가 비면 렌더러를 만들지 않고, 나중에 오면 만든다.
+`PreviewPlayer` 는 기본 컨트롤의 `<video>` 와 이 오버레이를 묶은 것이다(편집기의 미리보기).
+
+## 글꼴
+
+ASS 가 지정한 글꼴은 브라우저에 없으므로, 오버레이는 `fallbackFontUrl` 의 글꼴로 그린다. 패키지의 글꼴은 한글 ·
+라틴 문자를 담은 부분집합이다. 소비자의 번들러가 파일로 내도록 주소로 가져온다.
+
+```ts
+import fontUrl from '@cvprun/subtitle/fonts/cvp-subtitle-kr.woff2'; // Vite: 기본 가져오기가 주소다
+```
+
+라이브러리 빌드는 글꼴을 JS 에 넣지 않는다. `fallbackFontUrl` 을 주지 않으면 jassub 의 기본 글꼴(한글 없음)로
+그린다. 다른 글꼴을 쓰려면 그 주소를 넘긴다.
+
+## 문구
+
+부품의 문구는 i18next 네임스페이스 `cvpSubtitle`(`SUBTITLE_I18N_NS`)에 있고 한국어 · 영어를 싣는다. 앱의 i18next 에
+묶음을 등록한다.
+
+```ts
+import i18n from 'i18next';
+import {initReactI18next} from 'react-i18next';
+
+import {subtitleI18n} from '@cvprun/subtitle';
+
+void i18n.use(initReactI18next).init({
+  lng: 'ko',
+  resources: {
+    ko: {[subtitleI18n.ns]: subtitleI18n.resources.ko},
+    en: {[subtitleI18n.ns]: subtitleI18n.resources.en},
+  },
+});
+```
+
+편집기의 하위 부품(대화상자 등)은 `labels` prop 으로 문구를 받고 영어 기본값을 가진다. i18next 를 읽는 것은
+`SubtitleEditor` 와 `PreviewPlayer` 뿐이다.
+
+## CSS
+
+| 소비자                | 가져오는 것                                                                                                                  |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Tailwind 를 쓰지 않음 | `import '@cvprun/subtitle/style.css'`                                                                                        |
+| Tailwind v4 를 씀     | 자기 CSS 에서 `@import 'tailwindcss'` 다음에 `@import '@cvprun/subtitle/theme.css'`, 그리고 `@source` 로 패키지의 `dist-lib` |
+
+화면 토큰(`--background` · `--primary` 등)은 CVP 앱과 같다. 다크 모드는 `<html>` 의 `.dark` 클래스나 OS 설정을 따른다.
+
+## 소비자의 CSP
+
+jassub 는 워커 안에서 WebAssembly 를 돌리고, 워커 · wasm 파일은 소비자의 번들러가 낸다(`new URL(…, import.meta.url)`).
+엄격한 CSP 를 쓰면 아래가 필요하다(데모의 `public/_headers` 와 같다).
+
+| 지시문        | 값                                        | 까닭                              |
+| ------------- | ----------------------------------------- | --------------------------------- |
+| `script-src`  | `'self' 'wasm-unsafe-eval'`               | libass 의 WebAssembly             |
+| `worker-src`  | `'self' blob:`                            | jassub 의 워커                    |
+| `connect-src` | `'self' blob: data:` + 글꼴 · 자막의 출처 | 워커가 wasm · 글꼴을 `fetch` 한다 |
+| `media-src`   | `'self' blob:` + 동영상의 출처            | object URL · 원격 동영상          |
+| `style-src`   | `'self' 'unsafe-inline'`                  | Radix · Konva 의 인라인 스타일    |
+| `img-src`     | `'self' blob: data:`                      | 캔버스 · 아이콘                   |
+
+`pack:check` 의 브라우저 스모크가 tarball 을 설치한 소비자 프로젝트를 이 CSP 로 띄워 워커 · wasm · 글꼴이 막히지 않는지
+본다(`docs/guides/publishing.md`).
+
+## `core`
+
+`@cvprun/subtitle/core` 의 주요 함수:
+
+| 무리  | 함수                                                                                                                                  |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| 문서  | `parseAssDocument` · `serializeAssDocument` · `emptyAssDocument` · `createEmptyAssText` · `createCue` · `sortCues` · `playResolution` |
+| 변환  | `detectSubtitleFormat` · `convertToAss` · `parseSrtCues` · `parseVttCues` · `cuesToAss` · `formatAssTime` · `parseAssTimeInput`       |
+| 도형  | `createShapeTrack` · `putKeyframe` · `removeKeyframe` · `interpolateShape` · `keyframeShapeAt` · `shapeToDrawing`                     |
+| 굽기  | `rebakeDocument` · `bakeShapeTracks` · `stripBakedCues` · `isBakedCue` · `toSidecar` · `fromSidecar`                                  |
+| 그 밖 | 타임라인 · 태그 · 색 · 읽기 속도(CPS) · 찾기 · 큐 그리드 · 무대 좌표                                                                  |
+
+서버에서 받은 SRT 를 ASS 로 바꿔 저장하는 일, 도형 파일을 ASS 에 다시 굽는 일은 `core` 만으로 된다.
+
+```ts
+import {
+  convertToAss,
+  fromSidecar,
+  parseAssDocument,
+  rebakeDocument,
+  serializeAssDocument,
+  stripBakedCues,
+} from '@cvprun/subtitle/core';
+
+const doc = parseAssDocument(convertToAss(srtText, 'srt'));
+const tracks = fromSidecar(JSON.parse(sidecarText));
+const ass = serializeAssDocument(
+  rebakeDocument({...doc, cues: stripBakedCues(doc.cues)}, tracks)
+);
+```

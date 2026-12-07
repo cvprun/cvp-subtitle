@@ -818,6 +818,22 @@ describe('SubtitleEditor shapes', () => {
     );
   });
 
+  it('adds a keyframe after the last one at the current time', async () => {
+    fixture.shapes = fromSidecar(SIDECAR);
+    renderEditor();
+    await userEvent.click(await screen.findByTestId('shape-track'));
+    expect(screen.getAllByTestId('shape-keyframe')).toHaveLength(2);
+
+    // 키프레임(0 · 2초) 밖의 시각에서도 끝 키프레임의 모양으로 더한다.
+    const video = screen.getByTestId('preview-player').querySelector('video');
+    if (!video) throw new Error('no video');
+    video.currentTime = 5;
+    fireEvent(video, new Event('seeked'));
+    await userEvent.click(screen.getByTestId('shape-put-keyframe'));
+
+    expect(screen.getAllByTestId('shape-keyframe')).toHaveLength(3);
+  });
+
   it('saves the body and the sidecar together', async () => {
     fixture.shapes = fromSidecar(SIDECAR);
     renderEditor();

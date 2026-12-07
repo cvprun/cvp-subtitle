@@ -3,6 +3,7 @@ import {describe, expect, it} from 'vitest';
 import {
   createShapeTrack,
   interpolateShape,
+  keyframeShapeAt,
   putKeyframe,
   rectangleCorners,
   removeKeyframe,
@@ -20,6 +21,34 @@ function track(overrides: Partial<ShapeTrack> = {}): ShapeTrack {
     ...overrides,
   };
 }
+
+describe('keyframeShapeAt', () => {
+  const moving = track({
+    keyframes: [
+      {time: 1, points: [{x: 0, y: 0}]},
+      {time: 3, points: [{x: 100, y: 200}]},
+    ],
+  });
+
+  it('interpolates between keyframes', () => {
+    expect(keyframeShapeAt(moving, 2)).toEqual([{x: 50, y: 100}]);
+  });
+
+  it('holds the nearest end outside the keyframes', () => {
+    expect(keyframeShapeAt(moving, 0)).toEqual([{x: 0, y: 0}]);
+    expect(keyframeShapeAt(moving, 9)).toEqual([{x: 100, y: 200}]);
+  });
+
+  it('lets a single-keyframe track gain a second keyframe', () => {
+    const single = track({keyframes: [{time: 0, points: [{x: 5, y: 6}]}]});
+    expect(interpolateShape(single, 2)).toBeNull();
+    expect(keyframeShapeAt(single, 2)).toEqual([{x: 5, y: 6}]);
+  });
+
+  it('has no shape without keyframes', () => {
+    expect(keyframeShapeAt(track({keyframes: []}), 1)).toBeNull();
+  });
+});
 
 describe('interpolateShape', () => {
   const moving = track({
