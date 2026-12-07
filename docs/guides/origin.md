@@ -16,14 +16,14 @@
 
 원본의 경로는 `src/react-app/` 아래다.
 
-| 원본                                                                                     | 이 저장소                       | 비고                                         |
-| ---------------------------------------------------------------------------------------- | ------------------------------- | -------------------------------------------- |
-| `lib/subtitle/*.ts`                                                                      | `src/lib/*.ts`                  | 파일 이름 그대로. `core` 진입점이 내보낸다   |
-| `stores/subtitle-editor.ts`                                                              | `src/store/subtitle-editor.ts`  | 그대로                                       |
-| `pages/(app)/proj/videos/[assetId]/subtitles/_X.tsx`                                     | `src/components/X.tsx`          | 앞의 `_` 를 뗐다. 시험 · 스토리도 함께       |
-| `pages/(app)/proj/videos/[assetId]/subtitles/[subtitleId].tsx`                           | `src/SubtitleEditor.tsx`        | 서버 · 라우터를 걷어 내고 prop 으로 조립했다 |
-| `components/ui/*` · `components/feedback/Hint.tsx` · `components/inputs/NumberInput.tsx` | `src/ui/*`                      | `lib/utils` 의 `cn` 은 `src/ui/cn.ts`        |
-| `i18n/locales/{ko,en}/videos.json` 의 `subtitleEditor`                                   | `src/i18n/locales/{ko,en}.json` | 네임스페이스 `cvpSubtitle`                   |
+| 원본                                                                                     | 이 저장소                       | 비고                                                                             |
+| ---------------------------------------------------------------------------------------- | ------------------------------- | -------------------------------------------------------------------------------- |
+| `lib/subtitle/*.ts`                                                                      | `src/lib/*.ts`                  | 파일 이름 그대로. `core` 진입점이 내보낸다                                       |
+| `stores/subtitle-editor.ts`                                                              | `src/store/subtitle-editor.ts`  | 그대로                                                                           |
+| `pages/(app)/proj/videos/[assetId]/subtitles/_X.tsx`                                     | `src/components/X.tsx`          | 앞의 `_` 를 뗐다. 시험 · 스토리도 함께. 아래 "화면 개편" 의 부품은 대응이 끊겼다 |
+| `pages/(app)/proj/videos/[assetId]/subtitles/[subtitleId].tsx`                           | `src/SubtitleEditor.tsx`        | 서버 · 라우터를 걷어 내고 prop 으로 조립했다                                     |
+| `components/ui/*` · `components/feedback/Hint.tsx` · `components/inputs/NumberInput.tsx` | `src/ui/*`                      | `lib/utils` 의 `cn` 은 `src/ui/cn.ts`                                            |
+| `i18n/locales/{ko,en}/videos.json` 의 `subtitleEditor`                                   | `src/i18n/locales/{ko,en}.json` | 네임스페이스 `cvpSubtitle`                                                       |
 
 ## 옮기며 바꾼 것
 
@@ -58,6 +58,16 @@
   `<html>` 의 `dark` · `light` 클래스와 OS 설정을 따른다(`src/hooks/useColorScheme.ts`). `useMediaQuery` 는 쓰는 곳이
   없어져 옮기지 않았다
 - `ui/button.tsx`: 라우터 링크 단추(`ButtonLink`)를 지웠다
+
+### 화면 개편(`docs/plans/editor-redesign.md`)
+
+화면을 다시 짜며 원본 부품을 대신하는 새 부품을 만들었다. 대신한 원본 부품은 지웠고, 원본의 뒤 변경은 손으로 옮긴다.
+`src/lib/` 와 스토어는 대응을 지킨다.
+
+| 원본 부품     | 이 저장소                | 바뀐 동작                                                                                                                                                                                                                                                 |
+| ------------- | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `_EventGrid`  | `src/components/CueList` | 9열 표 대신 카드 행(번호 · 시각 · 태그를 걷어 낸 글 · 읽기 속도). 하나만 고르면 그 줄이 펼쳐져 서식 막대와 글 상자가 보인다(편집 상자의 글 편집을 옮겼다). `⋯` 메뉴 · Delete 키 · "읽기 빠른 줄만" 거르기를 더했다. 더블클릭 이동은 없앴다(고르면 옮긴다) |
+| `_CueEditBox` | (속성 자리)              | 글 상자 · 태그 막대 · 글자 수와 읽기 속도를 목록의 펼친 줄로 옮겼다                                                                                                                                                                                       |
 
 ### 편집기(`src/SubtitleEditor.tsx`)
 

@@ -11,7 +11,7 @@ import {
 import {FileCode, Keyboard, Palette, Redo2, Save, Undo2} from 'lucide-react';
 
 import CueEditBox from '@/components/CueEditBox';
-import EventGrid from '@/components/EventGrid';
+import CueList from '@/components/CueList';
 import PreviewPlayer, {type SubtitleEditorVideo} from '@/components/PreviewPlayer';
 import RawTextEditor from '@/components/RawTextEditor';
 import SearchDialog, {type SearchMode} from '@/components/SearchDialog';
@@ -610,47 +610,42 @@ export default function SubtitleEditor({
       marginL: t('subtitleEditor.styleMarginL'),
       marginR: t('subtitleEditor.styleMarginR'),
       marginV: t('subtitleEditor.styleMarginV'),
-      text: t('subtitleEditor.text'),
-      bold: t('subtitleEditor.styleBold'),
-      italic: t('subtitleEditor.styleItalic'),
-      underline: t('subtitleEditor.styleUnderline'),
-      strikeOut: t('subtitleEditor.styleStrikeOut'),
-      font: t('subtitleEditor.styleFont'),
-      fontSize: t('subtitleEditor.styleSize'),
-      primaryColor: t('subtitleEditor.stylePrimary'),
-      outlineColor: t('subtitleEditor.styleOutlineColour'),
-      multiSelection: t('subtitleEditor.editMultiSelection'),
-      hint: t('subtitleEditor.editHint'),
-      characters: t('subtitleEditor.editCharacters'),
-      cps: t('subtitleEditor.editCps'),
     }),
     [t]
   );
 
-  const gridLabels = useMemo(
+  const listLabels = useMemo(
     () => ({
       add: t('subtitleEditor.addCue'),
-      index: t('subtitleEditor.gridIndex'),
-      layer: t('subtitleEditor.gridLayer'),
-      start: t('subtitleEditor.start'),
-      end: t('subtitleEditor.end'),
-      style: t('subtitleEditor.style'),
-      actor: t('subtitleEditor.actor'),
-      effect: t('subtitleEditor.gridEffect'),
-      cps: t('subtitleEditor.gridCps'),
-      setStyle: t('subtitleEditor.gridSetStyle'),
-      setLayer: t('subtitleEditor.gridSetLayer'),
-      shiftTimes: t('subtitleEditor.shiftTitle') + '…',
-      text: t('subtitleEditor.text'),
+      rows: t('subtitleEditor.listRows'),
+      fastOnly: t('subtitleEditor.listFastOnly'),
       empty: t('subtitleEditor.emptyCues'),
+      emptyFiltered: t('subtitleEditor.listEmptyFiltered'),
       comment: t('subtitleEditor.comment'),
       selected: t('subtitleEditor.gridSelected'),
+      rowMenu: t('subtitleEditor.listRowMenu'),
       insertBefore: t('subtitleEditor.gridInsertBefore'),
       insertAfter: t('subtitleEditor.gridInsertAfter'),
       duplicate: t('subtitleEditor.duplicateCue'),
       delete: t('subtitleEditor.deleteCue'),
       makeComment: t('subtitleEditor.gridMakeComment'),
       makeDialogue: t('subtitleEditor.gridMakeDialogue'),
+      setStyle: t('subtitleEditor.gridSetStyle'),
+      setLayer: t('subtitleEditor.gridSetLayer'),
+      shiftTimes: t('subtitleEditor.shiftTitle') + '…',
+      text: t('subtitleEditor.text'),
+      bold: t('subtitleEditor.styleBold'),
+      italic: t('subtitleEditor.styleItalic'),
+      underline: t('subtitleEditor.styleUnderline'),
+      strikeOut: t('subtitleEditor.styleStrikeOut'),
+      primaryColor: t('subtitleEditor.listTextColour'),
+      formatMore: t('subtitleEditor.listFormatMore'),
+      font: t('subtitleEditor.styleFont'),
+      fontSize: t('subtitleEditor.styleSize'),
+      outlineColor: t('subtitleEditor.styleOutlineColour'),
+      hint: t('subtitleEditor.editHint'),
+      characters: t('subtitleEditor.editCharacters'),
+      cps: t('subtitleEditor.editCps'),
     }),
     [t]
   );
@@ -812,14 +807,14 @@ export default function SubtitleEditor({
               className="order-2 flex min-h-[24rem] flex-col border-t lg:order-1 lg:min-h-0 lg:w-[360px] lg:shrink-0 lg:border-r lg:border-t-0"
               data-testid="subtitle-editor-list"
             >
-              <EventGrid
+              <CueList
                 cues={authoredCues}
+                styles={doc.styles}
                 selectedIds={selectedCueIds}
                 activeId={activeCueId}
                 currentTime={currentTime}
-                labels={gridLabels}
+                labels={listLabels}
                 onSelect={handleSelectCue}
-                onSeek={seek}
                 onAdd={() => addCue({start: currentTime, end: currentTime + 2})}
                 onInsert={insertCueRelative}
                 onDuplicate={duplicateCue}
@@ -827,7 +822,8 @@ export default function SubtitleEditor({
                 onSetKind={setCueKind}
                 onBulkPatch={bulkPatchCues}
                 onShiftTimes={() => setShiftOpen(true)}
-                styles={doc.styles}
+                onChange={patch => activeCueId && updateCue(activeCueId, patch)}
+                onCommit={commitAndAdvance}
               />
             </div>
 
@@ -884,10 +880,8 @@ export default function SubtitleEditor({
               <CueEditBox
                 cue={editedCue}
                 styles={doc.styles}
-                selectionCount={selectedCueIds.length}
                 labels={editLabels}
                 onChange={patch => activeCueId && updateCue(activeCueId, patch)}
-                onCommit={commitAndAdvance}
               />
               <div className="border-t">
                 <ShapePanel

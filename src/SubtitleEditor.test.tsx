@@ -65,16 +65,19 @@ function pressRow(rowIndex = 0, init: PointerEventInit = {}) {
   });
 }
 
-/** 그리드에서 한 줄을 고르고 편집 박스 본문에 글자를 넣는다. */
+/** 목록에서 한 줄을 고르고 펼친 줄의 글 상자에 글자를 넣는다. */
 async function typeIntoCue(text: string, rowIndex = 0) {
   pressRow(rowIndex);
   await userEvent.type(await screen.findByTestId('cue-text-editor'), text);
 }
 
-/** 첫 행의 시작·끝 셀. 그리드는 시간을 입력이 아니라 글자로 보여 준다. */
+/** 한 행의 시작·끝. 목록은 시간을 입력이 아니라 글자로 보여 준다. */
 function cueTimes(rowIndex = 0) {
-  const cells = screen.getAllByTestId('event-row')[rowIndex].querySelectorAll('td');
-  return [cells[2].textContent, cells[3].textContent];
+  const row = screen.getAllByTestId('event-row')[rowIndex];
+  return [
+    row.querySelector('[data-testid="cue-row-start"]')?.textContent,
+    row.querySelector('[data-testid="cue-row-end"]')?.textContent,
+  ];
 }
 
 /** 처음 자막 · 도형 · 저장. 각 시험이 렌더하기 전에 고친다. */
@@ -385,8 +388,8 @@ describe('SubtitleEditor edit box', () => {
         expect.stringContaining('첫 줄!')
       )
     );
-    // 그리드 미리보기도 같은 글자를 보여 준다.
-    expect(screen.getByTestId('cue-text')).toHaveTextContent('첫 줄!');
+    // 펼친 줄의 글 상자도 같은 글자를 보여 준다.
+    expect(screen.getByTestId('cue-text-editor')).toHaveValue('첫 줄!');
   });
 
   it('moves to the next row on enter', async () => {
@@ -894,7 +897,7 @@ describe('SubtitleEditor host contract', () => {
     const view = renderEditor();
     await typeIntoCue('!');
     await waitFor(() =>
-      expect(screen.getByTestId('cue-text')).toHaveTextContent('첫 줄!')
+      expect(screen.getByTestId('cue-text-editor')).toHaveValue('첫 줄!')
     );
 
     view.rerender(
@@ -913,11 +916,11 @@ describe('SubtitleEditor host contract', () => {
     const view = renderEditor();
     await typeIntoCue('!');
     await waitFor(() =>
-      expect(screen.getByTestId('cue-text')).toHaveTextContent('첫 줄!')
+      expect(screen.getByTestId('cue-text-editor')).toHaveValue('첫 줄!')
     );
 
     view.rerender(<SubtitleEditor {...editorProps({initialAss: OTHER})} />);
-    expect(screen.getByTestId('cue-text')).toHaveTextContent('첫 줄!');
+    expect(screen.getByTestId('cue-text-editor')).toHaveValue('첫 줄!');
   });
 
   it('reports the dirty state to the host and clears it on save', async () => {

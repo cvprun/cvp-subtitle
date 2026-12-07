@@ -21,7 +21,7 @@ Dialogue: 0,0:00:01.00,0:00:04.00,Default,나레이터,0000,0000,0000,,{\\i1}기
 `);
 
 /** 편집 결과가 실제로 보이도록 상태를 들고 있는 하네스. */
-function EditBoxHarness({cue: initial = DOC.cues[0], selectionCount = 1}) {
+function EditBoxHarness({cue: initial = DOC.cues[0]}) {
   const [cue, setCue] = useState<AssCue | null>(initial);
 
   return (
@@ -29,7 +29,6 @@ function EditBoxHarness({cue: initial = DOC.cues[0], selectionCount = 1}) {
       <CueEditBox
         cue={cue}
         styles={DOC.styles}
-        selectionCount={selectionCount}
         onChange={patch => setCue(prev => (prev ? {...prev, ...patch} : prev))}
       />
     </div>
@@ -46,7 +45,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** 기본 — 한 줄을 고른 상태. 툴바 버튼이 커서 자리에 태그를 끼운다. */
+/** 기본 — 한 줄을 고른 상태. */
 export const Default: Story = {
   args: {cue: DOC.cues[0], styles: DOC.styles},
   render: () => <EditBoxHarness />,
@@ -60,10 +59,4 @@ export const NoSelection: Story = {
       <CueEditBox cue={null} styles={DOC.styles} />
     </div>
   ),
-};
-
-/** 여러 줄 선택 — 고쳐지는 것은 활성 줄 하나뿐임을 알려 준다. */
-export const MultiSelection: Story = {
-  args: {cue: DOC.cues[0], styles: DOC.styles, selectionCount: 4},
-  render: () => <EditBoxHarness selectionCount={4} />,
 };

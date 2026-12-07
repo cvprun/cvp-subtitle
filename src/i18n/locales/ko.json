@@ -17,8 +17,6 @@
     "text": "텍스트",
     "emptyCues": "아직 큐가 없습니다. 추가해서 시작하세요.",
     "comment": "주석",
-    "gridIndex": "#",
-    "gridLayer": "L",
     "gridEffect": "이펙트",
     "gridSelected": "개 선택",
     "gridInsertBefore": "앞에 삽입",
@@ -27,9 +25,7 @@
     "gridMakeDialogue": "대사로",
     "editEmpty": "행을 고르면 여기서 편집합니다.",
     "editDuration": "길이",
-    "editMultiSelection": "개 행 선택됨 — 편집은 활성 행에만 적용됩니다.",
     "editHint": "Enter 로 다음 행, Shift+Enter 로 줄바꿈(\\N)을 넣습니다.",
-    "gridCps": "CPS",
     "editCharacters": "자",
     "editCps": "CPS",
     "gridSetStyle": "스타일 일괄 지정",
@@ -132,6 +128,12 @@
     "shortcutSeek": "5초 이동 (플레이어 포커스 시)",
     "shortcutStamp": "선택 큐의 시작/끝을 현재 시각으로",
     "shortcutZoom": "타임라인 확대/축소",
-    "videoUnsupported": "이 브라우저에서는 재생할 수 없습니다."
+    "videoUnsupported": "이 브라우저에서는 재생할 수 없습니다.",
+    "listRows": "줄",
+    "listFastOnly": "읽기 빠른 줄만",
+    "listEmptyFiltered": "읽기 빠른 줄이 없습니다.",
+    "listRowMenu": "줄 메뉴",
+    "listTextColour": "글자색",
+    "listFormatMore": "서식 더 보기"
   }
 }

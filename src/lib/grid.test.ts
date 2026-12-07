@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 
-import {ROW_HEIGHT, rowWindow, scrollTopForRow} from '@/lib/grid';
+import {ROW_HEIGHT, rowTop, rowWindow, scrollTopForRow} from '@/lib/grid';
 
 describe('rowWindow', () => {
   it('draws every row while the document is small', () => {
@@ -30,6 +30,40 @@ describe('rowWindow', () => {
   });
 });
 
+describe('rowWindow with one taller row', () => {
+  const expanded = {index: 10, height: 300};
+
+  it('keeps the padded height equal to the list with the taller row', () => {
+    const full = 1000 * ROW_HEIGHT + (300 - ROW_HEIGHT);
+    for (const scrollTop of [0, 9 * ROW_HEIGHT, 5000, 40000]) {
+      const window = rowWindow(1000, scrollTop, 600, {expanded});
+      let drawn = 0;
+      for (let i = window.start; i < window.end; i += 1) {
+        drawn += i === expanded.index ? expanded.height : ROW_HEIGHT;
+      }
+      expect(window.paddingTop + drawn + window.paddingBottom).toBe(full);
+    }
+  });
+
+  it('pushes the rows after the taller row down', () => {
+    expect(rowTop(11, 1000, {expanded})).toBe(10 * ROW_HEIGHT + 300);
+    expect(rowTop(10, 1000, {expanded})).toBe(10 * ROW_HEIGHT);
+    // 스크롤이 펼친 행 한가운데면 그 행부터 그린다.
+    const window = rowWindow(1000, 10 * ROW_HEIGHT + 150, 100, {
+      expanded,
+      overscan: 0,
+    });
+    expect(window.start).toBe(10);
+    expect(window.end).toBe(11);
+  });
+
+  it('ignores a taller row outside the list', () => {
+    expect(rowWindow(1000, 0, 600, {expanded: {index: 5000, height: 300}})).toEqual(
+      rowWindow(1000, 0, 600)
+    );
+  });
+});
+
 describe('scrollTopForRow', () => {
   it('leaves a visible row alone', () => {
     expect(scrollTopForRow(5, 0, 20 * ROW_HEIGHT)).toBeNull();
@@ -43,5 +77,18 @@ describe('scrollTopForRow', () => {
     expect(scrollTopForRow(30, 0, 10 * ROW_HEIGHT)).toBe(
       31 * ROW_HEIGHT - 10 * ROW_HEIGHT
     );
+  });
+
+  it('accounts for the taller row above', () => {
+    const expanded = {index: 0, height: 300};
+    // 20번째 행의 아랫변은 300 + 20 * ROW_HEIGHT 다.
+    expect(scrollTopForRow(20, 0, 10 * ROW_HEIGHT, {expanded, total: 100})).toBe(
+      300 + 20 * ROW_HEIGHT - 10 * ROW_HEIGHT
+    );
+  });
+
+  it('aligns a row taller than the viewport to its top', () => {
+    const expanded = {index: 3, height: 900};
+    expect(scrollTopForRow(3, 0, 400, {expanded, total: 100})).toBe(3 * ROW_HEIGHT);
   });
 });

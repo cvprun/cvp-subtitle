@@ -1,4 +1,4 @@
-import {fireEvent, render, screen} from '@testing-library/react';
+import {render, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {describe, expect, it, vi} from 'vitest';
 
@@ -25,7 +25,7 @@ describe('CueEditBox', () => {
   it('asks for a selection when there is none', () => {
     render(<CueEditBox cue={null} />);
     expect(screen.getByTestId('cue-edit-empty')).toBeInTheDocument();
-    expect(screen.queryByTestId('cue-text-editor')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('cue-start')).not.toBeInTheDocument();
   });
 
   it('shows every field of the active cue', () => {
@@ -36,7 +36,6 @@ describe('CueEditBox', () => {
     expect(screen.getByTestId('cue-layer')).toHaveValue(1);
     expect(screen.getByTestId('cue-actor')).toHaveValue('나레이터');
     expect(screen.getByTestId('cue-marginL')).toHaveValue(10);
-    expect(screen.getByTestId('cue-text-editor')).toHaveValue('첫 줄');
   });
 
   it('commits a time only once the field is left', async () => {
@@ -106,132 +105,9 @@ describe('CueEditBox', () => {
     expect(onChange).toHaveBeenCalledWith({effect: undefined});
   });
 
-  it('wraps the selected text in a toggle tag', async () => {
-    const onChange = vi.fn();
-    render(<CueEditBox cue={CUE} styles={DOC.styles} onChange={onChange} />);
-
-    const textarea = screen.getByTestId('cue-text-editor') as HTMLTextAreaElement;
-    textarea.setSelectionRange(0, 2);
-    await userEvent.click(screen.getByTestId('cue-tag-b'));
-
-    expect(onChange).toHaveBeenCalledWith({text: '{\\b1}첫 {\\b0}줄'});
-  });
-
-  it('inserts a toggle tag at the cursor with nothing selected', async () => {
-    const onChange = vi.fn();
-    render(<CueEditBox cue={CUE} styles={DOC.styles} onChange={onChange} />);
-
-    const textarea = screen.getByTestId('cue-text-editor') as HTMLTextAreaElement;
-    textarea.setSelectionRange(0, 0);
-    await userEvent.click(screen.getByTestId('cue-tag-i'));
-
-    expect(onChange).toHaveBeenCalledWith({text: '{\\i1}첫 줄'});
-  });
-
-  it('inserts a colour tag in ASS byte order', async () => {
-    const onChange = vi.fn();
-    render(<CueEditBox cue={CUE} styles={DOC.styles} onChange={onChange} />);
-
-    const textarea = screen.getByTestId('cue-text-editor') as HTMLTextAreaElement;
-    textarea.setSelectionRange(0, 0);
-    // 빨강은 ASS 에서 &H0000FF& 다 — 바이트가 BGR 순서다.
-    fireEvent.change(screen.getByTestId('cue-tag-color-1'), {
-      target: {value: '#ff0000'},
-    });
-
-    expect(onChange).toHaveBeenLastCalledWith({text: '{\\c&H0000FF&}첫 줄'});
-  });
-
-  it('numbers the outline colour tag', async () => {
-    const onChange = vi.fn();
-    render(<CueEditBox cue={CUE} styles={DOC.styles} onChange={onChange} />);
-
-    (screen.getByTestId('cue-text-editor') as HTMLTextAreaElement).setSelectionRange(
-      0,
-      0
-    );
-    fireEvent.change(screen.getByTestId('cue-tag-color-3'), {
-      target: {value: '#00ff00'},
-    });
-
-    expect(onChange).toHaveBeenLastCalledWith({text: '{\\3c&H00FF00&}첫 줄'});
-  });
-
-  it('inserts a font size tag on enter', async () => {
-    const onChange = vi.fn();
-    render(<CueEditBox cue={CUE} styles={DOC.styles} onChange={onChange} />);
-
-    const textarea = screen.getByTestId('cue-text-editor') as HTMLTextAreaElement;
-    textarea.setSelectionRange(0, 0);
-    await userEvent.type(screen.getByTestId('cue-tag-size'), '72{Enter}');
-
-    expect(onChange).toHaveBeenLastCalledWith({text: '{\\fs72}첫 줄'});
-  });
-
-  it('inserts a hard break on shift plus enter', async () => {
-    const onChange = vi.fn();
-    render(<CueEditBox cue={CUE} styles={DOC.styles} onChange={onChange} />);
-
-    const textarea = screen.getByTestId('cue-text-editor') as HTMLTextAreaElement;
-    textarea.focus();
-    textarea.setSelectionRange(2, 2);
-    await userEvent.keyboard('{Shift>}{Enter}{/Shift}');
-
-    expect(onChange).toHaveBeenCalledWith({text: '첫 \\N줄'});
-  });
-
-  it('moves on rather than typing a newline on plain enter', async () => {
-    const onChange = vi.fn();
-    const onCommit = vi.fn();
-    render(
-      <CueEditBox
-        cue={CUE}
-        styles={DOC.styles}
-        onChange={onChange}
-        onCommit={onCommit}
-      />
-    );
-
-    const textarea = screen.getByTestId('cue-text-editor') as HTMLTextAreaElement;
-    textarea.focus();
-    await userEvent.keyboard('{Enter}');
-
-    expect(onCommit).toHaveBeenCalled();
-    expect(onChange).not.toHaveBeenCalled();
-  });
-
-  it('says which row a multi-row selection actually edits', () => {
-    render(<CueEditBox cue={CUE} styles={DOC.styles} selectionCount={3} />);
-    expect(screen.getByTestId('cue-edit-hint')).toHaveTextContent('3');
-  });
-
   it('locks every control when read-only', () => {
     render(<CueEditBox cue={CUE} styles={DOC.styles} readOnly />);
-    expect(screen.getByTestId('cue-text-editor')).toBeDisabled();
-    expect(screen.getByTestId('cue-tag-b')).toBeDisabled();
     expect(screen.getByTestId('cue-start')).toBeDisabled();
-  });
-});
-
-describe('CueEditBox reading speed', () => {
-  it('counts only the characters that reach the screen', () => {
-    const tagged = {...CUE, text: '{\\b1}첫 줄{\\b0}'};
-    render(<CueEditBox cue={tagged} styles={DOC.styles} />);
-    expect(screen.getByTestId('cue-char-count')).toHaveTextContent('3');
-  });
-
-  it('flags a cue nobody can read in time', () => {
-    const fast = {...CUE, start: 0, end: 0.5, text: '열여섯 글자짜리 대사입니다'};
-    render(<CueEditBox cue={fast} styles={DOC.styles} />);
-    expect(screen.getByTestId('cue-cps-badge')).toHaveAttribute(
-      'data-cps-level',
-      'danger'
-    );
-  });
-
-  it('hides the badge where reading speed means nothing', () => {
-    const comment = {...CUE, kind: 'comment' as const};
-    render(<CueEditBox cue={comment} styles={DOC.styles} />);
-    expect(screen.queryByTestId('cue-cps-badge')).not.toBeInTheDocument();
+    expect(screen.getByTestId('cue-layer')).toBeDisabled();
   });
 });

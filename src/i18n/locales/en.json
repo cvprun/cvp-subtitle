@@ -17,8 +17,6 @@
     "text": "Text",
     "emptyCues": "No cues yet. Add one to get started.",
     "comment": "Comment",
-    "gridIndex": "#",
-    "gridLayer": "L",
     "gridEffect": "Effect",
     "gridSelected": "selected",
     "gridInsertBefore": "Insert before",
@@ -27,9 +25,7 @@
     "gridMakeDialogue": "Make dialogue",
     "editEmpty": "Pick a row to edit it here.",
     "editDuration": "Duration",
-    "editMultiSelection": "rows selected — edits apply to the active row",
     "editHint": "Enter moves to the next row, Shift+Enter inserts a line break (\\N).",
-    "gridCps": "CPS",
     "editCharacters": "chars",
     "editCps": "CPS",
     "gridSetStyle": "Set style",
@@ -132,6 +128,12 @@
     "shortcutSeek": "Seek 5s (player focused)",
     "shortcutStamp": "Set the selected cue start/end to the playhead",
     "shortcutZoom": "Zoom the timeline",
-    "videoUnsupported": "Playback is not supported in this browser."
+    "videoUnsupported": "Playback is not supported in this browser.",
+    "listRows": "rows",
+    "listFastOnly": "Fast rows only",
+    "listEmptyFiltered": "No row reads too fast.",
+    "listRowMenu": "Row actions",
+    "listTextColour": "Text colour",
+    "listFormatMore": "More formatting"
   }
 }
