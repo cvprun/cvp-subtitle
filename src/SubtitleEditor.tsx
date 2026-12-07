@@ -25,7 +25,7 @@ import Inspector, {InspectorEmpty} from '@/components/Inspector';
 import MultiInspector from '@/components/MultiInspector';
 import PreviewPlayer, {type SubtitleEditorVideo} from '@/components/PreviewPlayer';
 import RawTextEditor from '@/components/RawTextEditor';
-import SearchDialog, {type SearchMode} from '@/components/SearchDialog';
+import FindBar, {type FindMode} from '@/components/FindBar';
 import ShapeCanvas from '@/components/ShapeCanvas';
 import ShapeDrawMenu from '@/components/ShapeDrawMenu';
 import ShortcutsDialog, {type ShortcutSection} from '@/components/ShortcutsDialog';
@@ -209,7 +209,13 @@ export default function SubtitleEditor({
   const [currentTime, setCurrentTime] = useState(0);
   const [tool, setTool] = useState<ShapeKind | null>(null);
   const [shiftOpen, setShiftOpen] = useState(false);
-  const [searchMode, setSearchMode] = useState<SearchMode | null>(null);
+  const [searchMode, setSearchMode] = useState<FindMode | null>(null);
+  // 열 때마다 늘려 이미 열린 막대도 찾기 칸에 다시 초점을 준다.
+  const [findFocus, setFindFocus] = useState(0);
+  const openFind = useCallback((mode: FindMode) => {
+    setSearchMode(mode);
+    setFindFocus(n => n + 1);
+  }, []);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   // 1024px 이상에서만 접는다. 상태는 저장하지 않는다.
   const [inspectorOpen, setInspectorOpen] = useState(true);
@@ -344,6 +350,19 @@ export default function SubtitleEditor({
     [searchResult]
   );
 
+  const matchIds = useMemo(
+    () => new Set(searchMatches.map(match => match.cueId)),
+    [searchMatches]
+  );
+  const matchPosition = useMemo(() => {
+    const at = searchMatches.findIndex(match => match.cueId === activeCueId);
+    return at < 0 ? null : at + 1;
+  }, [searchMatches, activeCueId]);
+  const closeFind = useCallback(() => {
+    setSearchMode(null);
+    setSearchOptions({query: ''});
+  }, []);
+
   const findNext = useCallback(
     (backwards: boolean) => {
       const current = authoredCues.findIndex(cue => cue.id === activeCueId);
@@ -475,7 +494,7 @@ export default function SubtitleEditor({
         shortcut: 'Mod+F',
         source: 'editor',
         disabled: !doc,
-        run: () => setSearchMode('find'),
+        run: () => openFind('find'),
       },
       {
         id: 'replace',
@@ -484,7 +503,7 @@ export default function SubtitleEditor({
         shortcut: 'Mod+H',
         source: 'editor',
         disabled: !doc,
-        run: () => setSearchMode('replace'),
+        run: () => openFind('replace'),
       },
       {
         // Aegisub 의 Shift Times 단축키.
@@ -531,7 +550,7 @@ export default function SubtitleEditor({
         run: () => stamp('end'),
       },
     ];
-  }, [t, canSave, doc, activeCueId, currentTime, updateCue, save]);
+  }, [t, canSave, doc, activeCueId, currentTime, updateCue, save, openFind]);
 
   const allCommands = useMemo<EditorCommand[]>(
     () => [
@@ -672,8 +691,6 @@ export default function SubtitleEditor({
 
   const searchLabels = useMemo(
     () => ({
-      findTitle: t('subtitleEditor.searchFindTitle'),
-      replaceTitle: t('subtitleEditor.searchReplaceTitle'),
       query: t('subtitleEditor.searchQuery'),
       replacement: t('subtitleEditor.searchReplacement'),
       field: t('subtitleEditor.searchField'),
@@ -688,6 +705,7 @@ export default function SubtitleEditor({
       selectAll: t('subtitleEditor.searchSelectAll'),
       replace: t('subtitleEditor.searchReplace'),
       replaceAll: t('subtitleEditor.searchReplaceAll'),
+      toggleReplace: t('subtitleEditor.searchToggleReplace'),
       close: t('subtitleEditor.searchClose'),
       noMatches: t('subtitleEditor.searchNoMatches'),
       matchCount: t('subtitleEditor.searchMatchCount'),
@@ -914,7 +932,7 @@ export default function SubtitleEditor({
             type="button"
             className="mx-1 hidden h-8 w-44 items-center gap-2 rounded-md border bg-background px-2 text-left text-xs text-muted-foreground hover:bg-accent md:flex"
             disabled={!doc}
-            onClick={() => setSearchMode('find')}
+            onClick={() => openFind('find')}
             data-testid="subtitle-find"
           >
             <Search className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -991,7 +1009,28 @@ export default function SubtitleEditor({
               className="order-2 flex min-h-[24rem] flex-col border-t lg:order-1 lg:min-h-0 lg:w-[360px] lg:shrink-0 lg:border-r lg:border-t-0"
               data-testid="subtitle-editor-list"
             >
+              {searchMode && (
+                <FindBar
+                  mode={searchMode}
+                  matchCount={searchMatches.length}
+                  matchPosition={matchPosition}
+                  error={searchError}
+                  focusKey={findFocus}
+                  labels={searchLabels}
+                  onModeChange={setSearchMode}
+                  onClose={closeFind}
+                  onOptionsChange={setSearchOptions}
+                  onFindNext={findNext}
+                  onSelectAll={() =>
+                    setCueSelection(searchMatches.map(match => match.cueId))
+                  }
+                  onReplace={replaceInActive}
+                  onReplaceAll={replaceEverywhere}
+                />
+              )}
               <CueList
+                matchIds={searchMode ? matchIds : undefined}
+                highlight={searchMode ? searchOptions : null}
                 cues={authoredCues}
                 styles={doc.styles}
                 selectedIds={selectedCueIds}
@@ -1243,20 +1282,6 @@ export default function SubtitleEditor({
         onOpenChange={setShortcutsOpen}
         title={t('subtitleEditor.shortcuts')}
         sections={shortcutSections}
-      />
-
-      <SearchDialog
-        open={searchMode !== null}
-        mode={searchMode ?? 'find'}
-        matchCount={searchMatches.length}
-        error={searchError}
-        labels={searchLabels}
-        onOpenChange={open => setSearchMode(open ? (searchMode ?? 'find') : null)}
-        onOptionsChange={setSearchOptions}
-        onFindNext={findNext}
-        onSelectAll={() => setCueSelection(searchMatches.map(match => match.cueId))}
-        onReplace={replaceInActive}
-        onReplaceAll={replaceEverywhere}
       />
 
       <ShiftTimesDialog

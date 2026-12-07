@@ -47,20 +47,18 @@
     "shiftApply": "Shift",
     "shiftCancel": "Cancel",
     "shiftNoSelection": "Nothing is selected.",
-    "searchFindTitle": "Find",
-    "searchReplaceTitle": "Find and replace",
     "searchQuery": "Find",
     "searchReplacement": "Replace with",
     "searchField": "In",
     "searchMatchCase": "Match case",
     "searchUseRegex": "Regular expression",
-    "searchNext": "Next",
-    "searchPrevious": "Previous",
+    "searchNext": "Next (Enter)",
+    "searchPrevious": "Previous (Shift+Enter)",
     "searchSelectAll": "Select all",
     "searchReplace": "Replace",
     "searchReplaceAll": "Replace all",
-    "searchClose": "Close",
-    "searchNoMatches": "No matches.",
+    "searchClose": "Close (Esc)",
+    "searchNoMatches": "No matches",
     "searchMatchCount": "matches",
     "gridLayerFull": "Layer",
     "zoomIn": "Zoom in",
@@ -167,6 +165,7 @@
     "shortcutLineBreak": "Line break (in the text box)",
     "shortcutListMove": "Move through the list",
     "shortcutDelete": "Delete picked rows (in the list)",
-    "shortcutStopDrawing": "Stop drawing a shape"
+    "shortcutStopDrawing": "Stop drawing a shape",
+    "searchToggleReplace": "Toggle replace"
   }
 }

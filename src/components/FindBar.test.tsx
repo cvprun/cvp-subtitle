@@ -2,12 +2,12 @@ import {render, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {describe, expect, it, vi} from 'vitest';
 
-import SearchDialog from '@/components/SearchDialog';
+import FindBar from '@/components/FindBar';
 
-describe('SearchDialog', () => {
+describe('FindBar', () => {
   it('reports every option change as one set of options', async () => {
     const onOptionsChange = vi.fn();
-    render(<SearchDialog open onOptionsChange={onOptionsChange} />);
+    render(<FindBar onOptionsChange={onOptionsChange} />);
 
     await userEvent.type(screen.getByTestId('search-query'), '가');
     expect(onOptionsChange).toHaveBeenLastCalledWith({
@@ -27,31 +27,31 @@ describe('SearchDialog', () => {
   });
 
   it('hides the replacement half in find mode', () => {
-    render(<SearchDialog open mode="find" />);
+    render(<FindBar mode="find" />);
     expect(screen.queryByTestId('search-replacement')).not.toBeInTheDocument();
     expect(screen.queryByTestId('search-replace-all')).not.toBeInTheDocument();
   });
 
   it('offers replacement controls in replace mode', () => {
-    render(<SearchDialog open mode="replace" />);
+    render(<FindBar mode="replace" />);
     expect(screen.getByTestId('search-replacement')).toBeInTheDocument();
     expect(screen.getByTestId('search-replace-all')).toBeInTheDocument();
   });
 
   it('counts the matches it was handed', async () => {
-    render(<SearchDialog open matchCount={4} />);
+    render(<FindBar matchCount={4} />);
     await userEvent.type(screen.getByTestId('search-query'), '가');
     expect(screen.getByTestId('search-status')).toHaveTextContent('4');
   });
 
   it('says so when nothing matches', async () => {
-    render(<SearchDialog open matchCount={0} />);
+    render(<FindBar matchCount={0} />);
     await userEvent.type(screen.getByTestId('search-query'), '가');
-    expect(screen.getByTestId('search-status')).toHaveTextContent('No matches.');
+    expect(screen.getByTestId('search-status')).toHaveTextContent('No matches');
   });
 
   it('shows a broken pattern instead of searching with it', async () => {
-    render(<SearchDialog open error="Invalid group" />);
+    render(<FindBar error="Invalid group" />);
     await userEvent.type(screen.getByTestId('search-query'), '(');
 
     expect(screen.getByTestId('search-status')).toHaveTextContent('Invalid group');
@@ -59,14 +59,14 @@ describe('SearchDialog', () => {
   });
 
   it('keeps the buttons off until something is typed', () => {
-    render(<SearchDialog open />);
+    render(<FindBar />);
     expect(screen.getByTestId('search-next')).toBeDisabled();
     expect(screen.getByTestId('search-select-all')).toBeDisabled();
   });
 
   it('walks forward on enter and backward on shift plus enter', async () => {
     const onFindNext = vi.fn();
-    render(<SearchDialog open onFindNext={onFindNext} />);
+    render(<FindBar matchCount={2} onFindNext={onFindNext} />);
 
     await userEvent.type(screen.getByTestId('search-query'), '가{Enter}');
     expect(onFindNext).toHaveBeenLastCalledWith(false);
@@ -77,7 +77,7 @@ describe('SearchDialog', () => {
 
   it('passes the replacement text through', async () => {
     const onReplaceAll = vi.fn();
-    render(<SearchDialog open mode="replace" onReplaceAll={onReplaceAll} />);
+    render(<FindBar mode="replace" matchCount={1} onReplaceAll={onReplaceAll} />);
 
     await userEvent.type(screen.getByTestId('search-query'), '가');
     await userEvent.type(screen.getByTestId('search-replacement'), '나');
@@ -87,11 +87,49 @@ describe('SearchDialog', () => {
   });
 
   it('locks the replacement half when read-only', async () => {
-    render(<SearchDialog open mode="replace" readOnly />);
+    render(<FindBar mode="replace" matchCount={1} readOnly />);
     await userEvent.type(screen.getByTestId('search-query'), '가');
 
     expect(screen.getByTestId('search-replace-all')).toBeDisabled();
     // 찾기는 읽기 전용이라도 막을 이유가 없다.
     expect(screen.getByTestId('search-next')).toBeEnabled();
+  });
+
+  it('says which match the active row is', async () => {
+    render(<FindBar matchCount={5} matchPosition={2} />);
+    await userEvent.type(screen.getByTestId('search-query'), '가');
+    expect(screen.getByTestId('search-status')).toHaveTextContent('2/5');
+  });
+
+  it('focuses the query when it opens', () => {
+    render(<FindBar />);
+    expect(screen.getByTestId('search-query')).toHaveFocus();
+  });
+
+  it('closes on Escape from either field', async () => {
+    const onClose = vi.fn();
+    render(<FindBar mode="replace" onClose={onClose} />);
+    await userEvent.type(screen.getByTestId('search-query'), '{Escape}');
+    await userEvent.type(screen.getByTestId('search-replacement'), '{Escape}');
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it('opens and folds the replace row', async () => {
+    const onModeChange = vi.fn();
+    const {rerender} = render(<FindBar mode="find" onModeChange={onModeChange} />);
+    await userEvent.click(screen.getByTestId('search-toggle-replace'));
+    expect(onModeChange).toHaveBeenLastCalledWith('replace');
+
+    rerender(<FindBar mode="replace" onModeChange={onModeChange} />);
+    await userEvent.click(screen.getByTestId('search-toggle-replace'));
+    expect(onModeChange).toHaveBeenLastCalledWith('find');
+  });
+
+  it('replaces the current match on Enter in the replacement', async () => {
+    const onReplace = vi.fn();
+    render(<FindBar mode="replace" matchCount={1} onReplace={onReplace} />);
+    await userEvent.type(screen.getByTestId('search-query'), '가');
+    await userEvent.type(screen.getByTestId('search-replacement'), '나{Enter}');
+    expect(onReplace).toHaveBeenCalledWith('나');
   });
 });

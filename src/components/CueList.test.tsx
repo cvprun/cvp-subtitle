@@ -462,3 +462,20 @@ describe('CueList text editing', () => {
     );
   });
 });
+
+describe('CueList search highlight', () => {
+  it('marks the matched rows and the matched words', () => {
+    render(
+      <CueList cues={CUES} matchIds={new Set([CUES[0].id])} highlight={{query: '줄'}} />
+    );
+    const [first, second] = screen.getAllByTestId('event-row');
+    expect(first).toHaveAttribute('data-match', 'true');
+    expect(second).not.toHaveAttribute('data-match');
+    expect(screen.getAllByTestId('cue-text-match')[0]).toHaveTextContent('줄');
+  });
+
+  it('marks nothing in the text when searching another field', () => {
+    render(<CueList cues={CUES} highlight={{query: '줄', field: 'name'}} />);
+    expect(screen.queryByTestId('cue-text-match')).not.toBeInTheDocument();
+  });
+});

@@ -597,14 +597,56 @@ describe('SubtitleEditor search', () => {
     );
     expect(screen.getAllByTestId('cue-text')[2]).toHaveTextContent('다른 행');
 
-    // 다이얼로그는 모달이라 뒤쪽 버튼을 누르려면 먼저 닫아야 한다.
-    await userEvent.keyboard('{Escape}');
+    // 막대는 모달이 아니라서 닫지 않아도 뒤쪽 단추를 누를 수 있다.
     // 세 줄이 한 스텝으로 바뀌었으니 한 번 되돌리면 전부 돌아온다.
     await userEvent.click(screen.getByTestId('subtitle-undo'));
     await waitFor(() =>
       expect(screen.getAllByTestId('cue-text')[0]).toHaveTextContent('첫 줄')
     );
     expect(screen.getAllByTestId('cue-text')[2]).toHaveTextContent('다른 줄');
+  });
+
+  it('keeps the list and preview in view while it marks the matches', async () => {
+    fixture.ass = MULTI;
+    renderEditor();
+    await screen.findByTestId('event-grid');
+
+    fireEvent.keyDown(window, {key: 'f', ctrlKey: true});
+    const bar = await screen.findByTestId('find-bar');
+    expect(screen.getByTestId('subtitle-editor-list')).toContainElement(bar);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('search-replacement')).not.toBeInTheDocument();
+
+    await userEvent.type(screen.getByTestId('search-query'), '첫 줄');
+    await waitFor(() =>
+      expect(
+        screen.getAllByTestId('event-row').filter(row => row.dataset.match)
+      ).toHaveLength(2)
+    );
+    expect(screen.getAllByTestId('cue-text-match').length).toBeGreaterThan(0);
+
+    await userEvent.click(screen.getByTestId('search-next'));
+    await waitFor(() =>
+      expect(screen.getByTestId('search-status')).toHaveTextContent('1/2')
+    );
+
+    // Esc 로 닫으면 칠한 것도 사라진다.
+    await userEvent.type(screen.getByTestId('search-query'), '{Escape}');
+    expect(screen.queryByTestId('find-bar')).not.toBeInTheDocument();
+    expect(
+      screen.getAllByTestId('event-row').filter(row => row.dataset.match)
+    ).toHaveLength(0);
+  });
+
+  it('opens the replace row with Ctrl+H and from the header box', async () => {
+    renderEditor();
+    await screen.findByTestId('event-grid');
+
+    await userEvent.click(screen.getByTestId('subtitle-find'));
+    expect(await screen.findByTestId('find-bar')).toHaveAttribute('data-mode', 'find');
+    fireEvent.keyDown(window, {key: 'h', ctrlKey: true});
+    expect(screen.getByTestId('find-bar')).toHaveAttribute('data-mode', 'replace');
+    expect(screen.getByTestId('search-replacement')).toBeInTheDocument();
   });
 
   it('surfaces a broken pattern rather than searching with it', async () => {
@@ -1104,8 +1146,7 @@ describe('SubtitleEditor header and commands', () => {
     await screen.findByTestId('event-grid');
 
     await userEvent.click(screen.getByTestId('subtitle-find'));
-    expect(await screen.findByTestId('search-dialog')).toBeInTheDocument();
-    await userEvent.keyboard('{Escape}');
+    expect(await screen.findByTestId('find-bar')).toBeInTheDocument();
 
     await userEvent.click(screen.getByTestId('subtitle-tools'));
     expect(await screen.findByTestId('tools-replace')).toHaveTextContent('Ctrl+H');

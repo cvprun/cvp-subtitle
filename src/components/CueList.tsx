@@ -6,6 +6,7 @@ import {
   useState,
   type KeyboardEvent,
   type PointerEvent,
+  type ReactNode,
   type UIEvent,
 } from 'react';
 
@@ -24,6 +25,7 @@ import {formatAssTime} from '@/lib/convert';
 import {cpsLevel, cueCpsRounded, displayLength} from '@/lib/cps';
 import type {AssCue, AssCueKind, AssStyle} from '@/lib/document';
 import {ROW_HEIGHT, rowWindow, scrollTopForRow} from '@/lib/grid';
+import {matchRanges, type SearchOptions} from '@/lib/search';
 import {
   colorTag,
   fontSizeTag,
@@ -159,6 +161,40 @@ export interface CueListProps {
   onChange?: (patch: Partial<Omit<AssCue, 'id'>>) => void;
   /** Enter — 다음 줄로. 마지막 줄이면 호출자가 새 줄을 만든다. */
   onCommit?: () => void;
+  /** 찾기에 맞은 줄. 칠해서 보인다. */
+  matchIds?: ReadonlySet<string>;
+  /** 찾기 조건. 글(`text`)을 찾을 때 접힌 줄의 글 안에서 맞은 곳을 칠한다. */
+  highlight?: SearchOptions | null;
+}
+
+/** 맞은 곳을 `<mark>` 로 감싼 글. */
+function HighlightedText({
+  text,
+  options,
+}: {
+  text: string;
+  options?: SearchOptions | null;
+}) {
+  const ranges =
+    options && (options.field ?? 'text') === 'text' ? matchRanges(text, options) : [];
+  if (ranges.length === 0) return <>{text}</>;
+  const parts: ReactNode[] = [];
+  let at = 0;
+  ranges.forEach((range, i) => {
+    if (range.start > at) parts.push(text.slice(at, range.start));
+    parts.push(
+      <mark
+        key={i}
+        className="rounded-sm bg-amber-300/70 text-inherit dark:bg-amber-500/50"
+        data-testid="cue-text-match"
+      >
+        {text.slice(range.start, range.end)}
+      </mark>
+    );
+    at = range.end;
+  });
+  if (at < text.length) parts.push(text.slice(at));
+  return <>{parts}</>;
 }
 
 /** 일괄 지정할 수 있는 레이어 값. 그 이상은 속성 패널에서 친다. */
@@ -224,6 +260,8 @@ export default function CueList({
   onClearSelection,
   onChange,
   onCommit,
+  matchIds,
+  highlight = null,
 }: CueListProps) {
   const t = {...DEFAULT_LABELS, ...labels};
   const [fastOnly, setFastOnly] = useState(false);
@@ -393,6 +431,7 @@ export default function CueList({
                 const editing = cue.id === editingId;
                 const cps = cueCpsRounded(cue);
                 const level = cpsLevel(cps);
+                const matched = matchIds?.has(cue.id) ?? false;
                 return (
                   <div
                     key={cue.id}
@@ -402,10 +441,15 @@ export default function CueList({
                     data-selected={isSelected || undefined}
                     data-active={cue.id === activeId || undefined}
                     data-playing={playing || undefined}
+                    data-match={matched || undefined}
                     style={editing ? undefined : {height: ROW_HEIGHT}}
                     className={cn(
                       'relative flex flex-col overflow-hidden border-b border-border/60 px-2 py-1 transition-colors',
-                      isSelected ? 'bg-primary/10' : playing && 'bg-accent/40',
+                      isSelected
+                        ? 'bg-primary/10'
+                        : matched
+                          ? 'bg-amber-500/10'
+                          : playing && 'bg-accent/40',
                       cue.kind === 'comment' && 'text-muted-foreground',
                       editing &&
                         'outline outline-1 -outline-offset-1 outline-primary/50'
@@ -498,7 +542,10 @@ export default function CueList({
                         )}
                         data-testid="cue-text"
                       >
-                        {visibleText(cue.text)}
+                        <HighlightedText
+                          text={visibleText(cue.text)}
+                          options={highlight}
+                        />
                       </p>
                     )}
                   </div>

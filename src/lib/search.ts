@@ -146,3 +146,27 @@ export function nextMatch(
   }
   return matches.find(match => match.index > fromIndex) ?? matches[0];
 }
+
+/**
+ * 글 하나에서 맞은 자리를 모두. 목록이 일치한 곳을 칠할 때 쓴다(태그를 걷어 낸 글에 그대로 쓴다). 빈 검색어 ·
+ * 잘못된 정규식 · 빈 문자열에 맞는 자리는 없는 것으로 본다.
+ */
+export function matchRanges(
+  text: string,
+  options: SearchOptions
+): {start: number; end: number}[] {
+  if (options.query === '') return [];
+  const pattern = compile(options);
+  if ('message' in pattern) return [];
+  const ranges: {start: number; end: number}[] = [];
+  pattern.lastIndex = 0;
+  for (let found = pattern.exec(text); found; found = pattern.exec(text)) {
+    if (found[0] === '') {
+      // 빈 일치에서 멈추지 않도록 한 글자 민다.
+      pattern.lastIndex += 1;
+      continue;
+    }
+    ranges.push({start: found.index, end: found.index + found[0].length});
+  }
+  return ranges;
+}

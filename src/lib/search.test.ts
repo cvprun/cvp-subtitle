@@ -1,7 +1,13 @@
 import {describe, expect, it} from 'vitest';
 
 import {parseAssDocument} from '@/lib/document';
-import {findMatches, isSearchError, nextMatch, replaceAll} from '@/lib/search';
+import {
+  findMatches,
+  isSearchError,
+  matchRanges,
+  nextMatch,
+  replaceAll,
+} from '@/lib/search';
 
 import type {AssCue} from '@/lib/document';
 
@@ -163,5 +169,30 @@ describe('nextMatch', () => {
 
   it('has nowhere to go with no matches', () => {
     expect(nextMatch([], 0)).toBeNull();
+  });
+});
+
+describe('matchRanges', () => {
+  it('finds every place in the text', () => {
+    expect(matchRanges('줄 하나, 줄 둘', {query: '줄'})).toEqual([
+      {start: 0, end: 1},
+      {start: 6, end: 7},
+    ]);
+  });
+
+  it('follows case and regex options', () => {
+    expect(matchRanges('Ab ab', {query: 'ab', matchCase: true})).toEqual([
+      {start: 3, end: 5},
+    ]);
+    expect(matchRanges('a1 b22', {query: '\\d+', useRegex: true})).toEqual([
+      {start: 1, end: 2},
+      {start: 4, end: 6},
+    ]);
+  });
+
+  it('gives nothing for an empty query, a broken pattern or empty hits', () => {
+    expect(matchRanges('abc', {query: ''})).toEqual([]);
+    expect(matchRanges('abc', {query: '(', useRegex: true})).toEqual([]);
+    expect(matchRanges('abc', {query: 'x*', useRegex: true})).toEqual([]);
   });
 });

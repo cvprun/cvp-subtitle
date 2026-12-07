@@ -156,7 +156,7 @@ phase 마다 아래를 차례로 하고, 끝나면 다음 phase 로 넘어가 �
 - [x] Phase 4 — 스타일 탭
 - [x] Phase 5 — 도형 재배치
 - [x] Phase 6 — 머리 막대 · 도구 메뉴 · 호스트 명령
-- [ ] Phase 7 — 찾기 · 바꾸기 막대
+- [x] Phase 7 — 찾기 · 바꾸기 막대
 - [ ] Phase 8 — 데모: 위 띠 합치기와 내보내기 하나
 - [ ] Phase 9 — 태그를 숨긴 글 편집
 - [ ] Phase 10 — 타임라인 도형 트랙 끌기
@@ -302,14 +302,14 @@ Phase 1~8 은 있는 기능의 자리를 옮기는 일이고, Phase 9~14 는 새
 
 찾기를 대화상자에서 목록 위의 막대로 옮겨, 찾는 동안 목록과 미리보기가 보이게 한다.
 
-- [ ] `src/components/FindBar.tsx`: 찾기 칸 · 일치 수(n/m) · 이전 · 다음 · 닫기, 바꾸기 줄(바꿀 글 · 바꾸기 · 모두 바꾸기),
+- [x] `src/components/FindBar.tsx`: 찾기 칸 · 일치 수(n/m) · 이전 · 다음 · 닫기, 바꾸기 줄(바꿀 글 · 바꾸기 · 모두 바꾸기),
       옵션(지금 `SearchDialog` 의 옵션 그대로)
-- [ ] 머리 막대의 찾기 칸이나 Ctrl/Cmd+F 는 찾기 줄만, Ctrl/Cmd+H 나 도구 메뉴는 바꾸기 줄까지 펼친다. Esc 로 닫는다
-- [ ] 일치한 줄을 목록에서 강조하고 글 안의 일치한 곳을 표시한다. 이전 · 다음은 그 줄을 고르고 보이게 스크롤한다
-- [ ] 바꾸기는 지금처럼 `replaceAll` 의 결과를 `applyCuePatches` 로 넣는다(되돌리기 한 걸음)
-- [ ] `SearchDialog` 와 그 시험 · 스토리를 지운다. `search-query` · `search-replacement` · `search-replace-all` ·
+- [x] 머리 막대의 찾기 칸이나 Ctrl/Cmd+F 는 찾기 줄만, Ctrl/Cmd+H 나 도구 메뉴는 바꾸기 줄까지 펼친다. Esc 로 닫는다
+- [x] 일치한 줄을 목록에서 강조하고 글 안의 일치한 곳을 표시한다. 이전 · 다음은 그 줄을 고르고 보이게 스크롤한다
+- [x] 바꾸기는 지금처럼 `replaceAll` 의 결과를 `applyCuePatches` 로 넣는다(되돌리기 한 걸음)
+- [x] `SearchDialog` 와 그 시험 · 스토리를 지운다. `search-query` · `search-replacement` · `search-replace-all` ·
       `search-status` 는 새 막대에 붙인다
-- [ ] 시험 · 스토리를 더하고 `origin.md` 에 적는다
+- [x] 시험 · 스토리를 더하고 `origin.md` 에 적는다
 
 끝났다고 보는 기준: 찾는 동안 일치한 줄과 미리보기가 함께 보인다.
 

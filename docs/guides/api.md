@@ -239,7 +239,8 @@ jassub 는 워커 안에서 WebAssembly 를 돌리고, 워커 · wasm 파일은 
 | 도형  | `createShapeTrack` · `putKeyframe` · `removeKeyframe` · `interpolateShape` · `keyframeShapeAt` · `shapeToDrawing`                     |
 | 굽기  | `rebakeDocument` · `bakeShapeTracks` · `stripBakedCues` · `isBakedCue` · `toSidecar` · `fromSidecar`                                  |
 | 목록  | `rowWindow` · `rowTop` · `scrollTopForRow` — 가상 스크롤. 높이가 다른 행 하나(`expanded`, 펼친 줄)를 받는다                           |
-| 그 밖 | 타임라인 · 태그 · 색 · 읽기 속도(CPS) · 찾기 · 무대 좌표                                                                              |
+| 찾기  | `findMatches` · `replaceAll` · `nextMatch` · `matchRanges`(글 하나에서 맞은 자리 모두)                                                |
+| 그 밖 | 타임라인 · 태그 · 색 · 읽기 속도(CPS) · 무대 좌표                                                                                     |
 
 서버에서 받은 SRT 를 ASS 로 바꿔 저장하는 일, 도형 파일을 ASS 에 다시 굽는 일은 `core` 만으로 된다.
 
