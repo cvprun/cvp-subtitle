@@ -190,7 +190,10 @@ export default function PlayerBar({
 
   return (
     <div
-      className={cn('flex min-w-0 items-center gap-0.5', className)}
+      className={cn(
+        'flex min-w-0 max-w-full flex-wrap items-center gap-0.5',
+        className
+      )}
       role="toolbar"
       aria-label={t('subtitleEditor.playerBar')}
       data-testid="player-bar"

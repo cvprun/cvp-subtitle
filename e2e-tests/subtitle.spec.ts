@@ -25,14 +25,39 @@ async function openFiles(page: Page, ...paths: string[]) {
 /** 큐 목록의 줄. */
 const rows = (page: Page) => page.getByTestId('event-row');
 
-/** 한 줄의 시작 · 끝 칸. */
+/** 한 줄의 시작 · 끝. */
 async function cueTimes(page: Page, index: number): Promise<string[]> {
-  const cells = rows(page).nth(index).locator('td');
-  return [await cells.nth(2).innerText(), await cells.nth(3).innerText()];
+  const row = rows(page).nth(index);
+  return [
+    await row.getByTestId('cue-row-start').innerText(),
+    await row.getByTestId('cue-row-end').innerText(),
+  ];
 }
 
-/** 큐 목록의 글자 칸. */
-const cueTexts = (page: Page) => page.getByTestId('cue-text').allInnerTexts();
+/** 큐 목록의 글. 펼친 줄은 글 상자의 글이다. */
+function cueTexts(page: Page): Promise<string[]> {
+  return rows(page).evaluateAll(list =>
+    list.map(row => {
+      const text = row.querySelector<HTMLElement>(
+        '[data-testid="cue-text"], [data-testid="cue-text-editor"]'
+      );
+      return text?.innerText.trim() ?? '';
+    })
+  );
+}
+
+/** 줄의 머리(번호 · 시간)를 누른다 — 펼친 줄의 가운데는 글 상자다. */
+function clickRow(page: Page, index: number, button: 'left' | 'right' = 'left') {
+  return rows(page)
+    .nth(index)
+    .click({button, position: {x: 12, y: 10}});
+}
+
+/** "도구" 메뉴의 항목을 고른다. */
+async function runTool(page: Page, id: string) {
+  await page.getByTestId('subtitle-tools').click();
+  await page.getByTestId(`tools-${id}`).click();
+}
 
 /** 자막 캔버스의 투명하지 않은 점 수. 제어권이 워커에 있어 2D 캔버스에 옮겨 그려 센다. */
 function paintedPixels(page: Page): Promise<number> {
@@ -107,11 +132,12 @@ test('2. opens a video with an SRT subtitle and draws it', async ({page}) => {
 
 test('3. edits the text and the start of a cue', async ({page}) => {
   await openFiles(page, 'talk.srt');
-  await rows(page).first().click();
+  await clickRow(page, 0);
   const text = page.getByTestId('cue-text-editor');
+  await text.click();
   await text.press('End');
   await text.pressSequentially('!');
-  await expect(page.getByTestId('cue-text').first()).toHaveText('첫째 줄입니다!');
+  await expect.poll(async () => (await cueTexts(page))[0]).toBe('첫째 줄입니다!');
 
   // 시작을 둘째 줄 뒤로 옮기면 목록의 순서가 바뀐다.
   const start = page.getByTestId('cue-start');
@@ -129,8 +155,8 @@ test('4. adds and deletes cues, then undoes and redoes', async ({page}) => {
   await page.getByTestId('cue-add').click();
   await expect(rows(page)).toHaveCount(4);
 
-  await rows(page).nth(1).click();
-  await rows(page).nth(1).click({button: 'right'});
+  await clickRow(page, 1);
+  await clickRow(page, 1, 'right');
   await page.getByTestId('event-delete').click();
   await expect(rows(page)).toHaveCount(3);
 
@@ -172,21 +198,21 @@ test('6. finds a word and replaces it everywhere', async ({page}) => {
 
 test('7. changes the font size of a style', async ({page}) => {
   await openFiles(page, 'talk.ass');
-  await page.getByTestId('open-styles').click();
-  const dialog = page.getByTestId('styles-dialog');
-  await expect(dialog.getByTestId('style-item')).toHaveCount(2);
-  await expect(dialog.getByTestId('style-item').nth(1)).toContainText('Sign');
+  await page.getByTestId('inspector-tab-styles').click();
+  const panel = page.getByTestId('styles-panel');
+  await expect(panel.getByTestId('style-item')).toHaveCount(2);
+  await expect(panel.getByTestId('style-item').nth(1)).toContainText('Sign');
 
-  await dialog.getByTestId('style-item').nth(1).click();
-  await dialog.getByTestId('style-size').fill('28');
-  await page.keyboard.press('Escape');
+  await panel.getByTestId('style-item').nth(1).click();
+  await panel.getByTestId('style-size').fill('28');
+  await panel.getByTestId('style-size').press('Enter');
 
-  // 다시 열어도 바뀐 크기다. 원문에도 그 값이 있다.
-  await page.getByTestId('open-styles').click();
-  await page.getByTestId('styles-dialog').getByTestId('style-item').nth(1).click();
+  // 속성 탭에 갔다 와도 바뀐 크기다. 원문에도 그 값이 있다.
+  await page.getByTestId('inspector-tab-properties').click();
+  await page.getByTestId('inspector-tab-styles').click();
+  await page.getByTestId('styles-panel').getByTestId('style-item').nth(1).click();
   await expect(page.getByTestId('style-size')).toHaveValue('28');
-  await page.keyboard.press('Escape');
-  await page.getByTestId('open-raw').click();
+  await runTool(page, 'raw');
   await expect(page.getByTestId('raw-dialog').locator('.cm-content')).toContainText(
     'Style: Sign,Arial,28,'
   );
@@ -197,6 +223,7 @@ test('8. draws a rectangle and adds a keyframe at another time', async ({page}) 
   await expect(rows(page)).toHaveCount(3);
   await expect(page.getByTestId('shape-empty')).toBeVisible();
 
+  await page.getByTestId('shape-draw-menu').click();
   await page.getByTestId('shape-tool-rectangle').click();
   const box = await page.getByTestId('video-stage-box').boundingBox();
   if (!box) throw new Error('no stage');
@@ -219,7 +246,7 @@ test('9. applies an edit made in the source editor', async ({page}) => {
   await openFiles(page, 'talk.srt');
   await expect(rows(page)).toHaveCount(3);
 
-  await page.getByTestId('open-raw').click();
+  await runTool(page, 'raw');
   const content = page.getByTestId('raw-dialog').locator('.cm-content');
   await content.click();
   await page.keyboard.press('Control+End');
@@ -276,9 +303,152 @@ test('11. opens a sample set', async ({page}) => {
   await expect(page.getByTestId('session-names')).toContainText('test-pattern.webm');
   await expect(page.getByTestId('preview-video')).toHaveAttribute('src', /^blob:/);
 
-  // 위 막대의 견본 메뉴로 다른 묶음을 고르면 바꾸기 전에 묻지 않는다(바뀐 것이 없다).
+  // "파일" 메뉴의 견본으로 다른 묶음을 고르면 바꾸기 전에 묻지 않는다(바뀐 것이 없다).
+  await page.getByTestId('file-menu').click();
   await page.getByTestId('sample-menu').click();
-  await page.getByRole('option', {name: 'Test pattern · SRT'}).click();
+  await page.getByTestId('sample-fromSrt').click();
   await expect(rows(page)).toHaveCount(4);
   await expect(page.getByTestId('confirm-dialog')).toHaveCount(0);
+});
+
+test('12. edits a tagged line without losing its tags', async ({page}) => {
+  await page.getByTestId('sample-testPattern').click();
+  await expect(rows(page)).toHaveCount(7);
+  const index = (await cueTexts(page)).findIndex(text => text.startsWith('굵게'));
+  await clickRow(page, index);
+
+  // 태그는 칩으로 보이고, 글을 고쳐도 남는다.
+  const text = page.getByTestId('cue-text-editor');
+  await expect(text.getByTestId('cue-text-chip')).toHaveCount(6);
+  await text.click();
+  // 글이 접혀 보이면 End 는 보이는 줄의 끝이다. 글의 끝으로 간다.
+  await text.press('Control+End');
+  await text.pressSequentially(' 끝');
+  await page.getByTestId('cue-show-tags').click();
+  await expect(page.getByTestId('cue-text-editor')).toHaveText(
+    '{\\b1}굵게{\\b0}, {\\i1}기울여{\\i0}, {\\c&H00FFFF&}색을 바꿔{\\r} 적을 수 있습니다. 끝'
+  );
+});
+
+test('13. finds a word in the bar above the list', async ({page}) => {
+  await openFiles(page, 'talk.srt');
+  await expect(rows(page)).toHaveCount(3);
+
+  await page.locator('body').press('Control+f');
+  await expect(page.getByTestId('find-bar')).toBeVisible();
+  await page.getByTestId('search-query').fill('둘째');
+  await expect(page.getByTestId('search-status')).toContainText('1');
+  await expect(rows(page).nth(1)).toHaveAttribute('data-match', 'true');
+  await expect(rows(page).nth(0)).not.toHaveAttribute('data-match', 'true');
+
+  await page.getByTestId('search-query').press('Escape');
+  await expect(page.getByTestId('find-bar')).toHaveCount(0);
+});
+
+test('14. drags a shape keyframe along the timeline', async ({page}) => {
+  await openFiles(page, 'clip.webm', 'talk.ass', 'talk.shapes.json');
+  const keyframe = page.getByTestId('shape-keyframe');
+  await expect(keyframe).toHaveAttribute('data-time', '0');
+
+  const box = await keyframe.boundingBox();
+  if (!box) throw new Error('no keyframe');
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 120, box.y + box.height / 2, {steps: 8});
+  await page.mouse.up();
+  await expect
+    .poll(async () => Number(await keyframe.getAttribute('data-time')))
+    .toBeGreaterThan(0.5);
+
+  // 되돌리면 제자리다.
+  await page.getByTestId('subtitle-undo').click();
+  await expect(keyframe).toHaveAttribute('data-time', '0');
+});
+
+test('15. plays, pauses and steps a frame from the player bar', async ({page}) => {
+  await openFiles(page, 'clip.webm', 'talk.srt');
+  await expect(rows(page)).toHaveCount(3);
+  await page.evaluate(() => {
+    const video = document.querySelector<HTMLVideoElement>(
+      '[data-testid="preview-video"]'
+    );
+    if (video) video.muted = true;
+  });
+
+  const play = page.getByTestId('player-play');
+  await play.click();
+  await expect(play).toHaveAttribute('data-state', 'playing');
+  await play.click();
+  await expect(play).toHaveAttribute('data-state', 'paused');
+
+  await seekVideo(page, 1);
+  const time = page.getByTestId('player-time');
+  const before = await time.innerText();
+  await page.getByTestId('player-frame-forward').click();
+  await expect(time).not.toHaveText(before);
+  await page.getByTestId('player-frame-back').click();
+  await expect(time).toHaveText(before);
+});
+
+test('16. drags a cue by its anchor into \\pos', async ({page}) => {
+  await openFiles(page, 'clip.webm', 'talk.srt');
+  await expect(rows(page)).toHaveCount(3);
+  await page.getByTestId('player-next-cue').click();
+
+  const handle = page.locator('[data-testid="cue-anchor"][data-selected="true"]');
+  await expect(handle).toBeVisible();
+  const box = await handle.boundingBox();
+  if (!box) throw new Error('no anchor');
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 80, box.y - 60, {steps: 6});
+  await page.mouse.up();
+
+  // 놓은 자리가 속성 패널의 X · Y 이고, 줄의 글에 \pos 가 들어간다.
+  const x = page.getByTestId('cue-position-x');
+  await expect(x).not.toHaveValue('');
+  await expect(x).toHaveValue((await handle.getAttribute('data-x')) ?? '');
+  await expect(page.getByTestId('cue-position-y')).toHaveValue(
+    (await handle.getAttribute('data-y')) ?? ''
+  );
+  await page.getByTestId('cue-show-tags').click();
+  await expect(page.getByTestId('cue-text-editor')).toHaveText(
+    /^\{\\pos\(\d+,\d+\)\}첫째 줄입니다$/
+  );
+});
+
+test('17. runs a command from the palette', async ({page}) => {
+  await openFiles(page, 'talk.srt');
+  await expect(rows(page)).toHaveCount(3);
+
+  await page.locator('body').press('Control+k');
+  await page.getByTestId('command-palette-input').fill('스타일 탭');
+  await page.getByTestId('command-palette-input').press('Enter');
+  await expect(page.getByTestId('command-palette')).toHaveCount(0);
+  await expect(page.getByTestId('inspector-tab-styles')).toHaveAttribute(
+    'data-state',
+    'active'
+  );
+});
+
+test('18. exports with Ctrl+S', async ({page}) => {
+  await openFiles(page, 'talk.srt');
+  await page.getByTestId('cue-add').click();
+  await expect(page.getByTestId('unexported')).toBeVisible();
+
+  const download = page.waitForEvent('download');
+  await page.locator('body').press('Control+s');
+  expect((await download).suggestedFilename()).toBe('talk.ass');
+  await expect(page.getByTestId('unexported')).toHaveCount(0);
+});
+
+test('19. folds the inspector away and back', async ({page}) => {
+  await openFiles(page, 'talk.srt');
+  const inspector = page.getByTestId('subtitle-editor-inspector');
+  await expect(inspector).toBeVisible();
+
+  await page.getByTestId('subtitle-inspector-toggle').click();
+  await expect(inspector).toBeHidden();
+  await page.getByTestId('subtitle-inspector-toggle').click();
+  await expect(inspector).toBeVisible();
 });

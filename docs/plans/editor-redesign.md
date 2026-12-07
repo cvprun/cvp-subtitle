@@ -164,7 +164,7 @@ phase 마다 아래를 차례로 하고, 끝나면 다음 phase 로 넘어가 �
 - [x] Phase 12 — 위치 · 페이드 입력칸
 - [x] Phase 13 — 미리보기의 기준점 손잡이
 - [x] Phase 14 — 명령 찾기
-- [ ] Phase 15 — E2E · 문서 · 모두 통과
+- [x] Phase 15 — E2E · 문서 · 모두 통과
 
 Phase 1~8 은 있는 기능의 자리를 옮기는 일이고, Phase 9~14 는 새 기능이다.
 
@@ -464,16 +464,16 @@ Phase 1~8 은 있는 기능의 자리를 옮기는 일이고, Phase 9~14 는 새
 
 ## Phase 15 — E2E · 문서 · 모두 통과
 
-- [ ] "E2E 에서 고칠 것" 을 따라 `e2e-tests/subtitle.spec.ts` 의 11개와 `smoke.spec.ts` 를 새 화면에 맞춘다
-- [ ] 시나리오를 더한다: 칩 편집(태그가 있는 줄을 고쳐도 태그가 남는다) · 인라인 찾기 · ◆ 끌기 · 재생 막대(재생과 프레임
+- [x] "E2E 에서 고칠 것" 을 따라 `e2e-tests/subtitle.spec.ts` 의 11개와 `smoke.spec.ts` 를 새 화면에 맞춘다
+- [x] 시나리오를 더한다: 칩 편집(태그가 있는 줄을 고쳐도 태그가 남는다) · 인라인 찾기 · ◆ 끌기 · 재생 막대(재생과 프레임
       이동) · 손잡이 끌기로 `\pos` · 명령 찾기 · Ctrl/Cmd+S 내보내기 · 속성 패널 접기
-- [ ] 모든 E2E 가 콘솔 오류 · 경고 · CSP 위반 0 이다
-- [ ] 문서를 한 번에 맞춰 본다: `docs/guides/api.md` · `README.md` · `README.ko.md` · `docs/guides/origin.md` ·
+- [x] 모든 E2E 가 콘솔 오류 · 경고 · CSP 위반 0 이다
+- [x] 문서를 한 번에 맞춰 본다: `docs/guides/api.md` · `README.md` · `README.ko.md` · `docs/guides/origin.md` ·
       `docs/guides/demo-app.md`("E2E" · "덩어리" · "위 띠") · `CLAUDE.md`
-- [ ] 쓰지 않는 문구 키 · 부품 · 스토리가 남지 않았는지 본다
-- [ ] 1440×900 · 1280×720 · 1024×768 · 1024px 미만, 밝게 · 어둡게에서 잘림과 겹침이 없는지 화면으로 확인한다
-- [ ] `./check-all.sh` 의 모든 단계(format · lint · build · pack · storybook · test · e2e)가 통과한다
-- [ ] "phase 목록" 을 모두 표시한다
+- [x] 쓰지 않는 문구 키 · 부품 · 스토리가 남지 않았는지 본다
+- [x] 1440×900 · 1280×720 · 1024×768 · 1024px 미만, 밝게 · 어둡게에서 잘림과 겹침이 없는지 화면으로 확인한다
+- [x] `./check-all.sh` 의 모든 단계(format · lint · build · pack · storybook · test · e2e)가 통과한다
+- [x] "phase 목록" 을 모두 표시한다
 
 커밋 제목(예): `test(e2e): Cover the redesigned editor`
 
