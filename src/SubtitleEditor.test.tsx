@@ -141,15 +141,35 @@ describe('SubtitleEditor', () => {
     expect(shell.className).not.toContain('max-w-');
   });
 
-  it('lays the video, timeline and cue grid out as separate regions', async () => {
+  it('lays the list, preview, inspector and timeline out as separate regions', async () => {
     renderEditor();
     await screen.findByTestId('event-grid');
-    expect(screen.getByTestId('subtitle-editor-stage')).toBeInTheDocument();
-    expect(screen.getByTestId('subtitle-timeline')).toBeInTheDocument();
-    // 큐 목록은 아래쪽 전체 폭 영역이 소유한다.
-    expect(screen.getByTestId('subtitle-editor-grid')).toContainElement(
+    expect(screen.getByTestId('subtitle-editor-list')).toContainElement(
       screen.getByTestId('event-grid')
     );
+    expect(screen.getByTestId('subtitle-editor-stage')).toContainElement(
+      screen.getByTestId('video-stage')
+    );
+    expect(screen.getByTestId('subtitle-editor-inspector')).toContainElement(
+      screen.getByTestId('cue-edit-box')
+    );
+    // 타임라인은 세 영역 밖, 아래쪽 전체 폭 줄이 소유한다.
+    expect(screen.getByTestId('subtitle-editor-timeline')).toContainElement(
+      screen.getByTestId('subtitle-timeline')
+    );
+  });
+
+  it('moves the playhead to a row when it is picked', async () => {
+    fixture.ass = `${SOURCE}Dialogue: 0,0:00:05.00,0:00:06.00,Default,,0000,0000,0000,,둘째 줄\n`;
+    renderEditor();
+    await screen.findAllByTestId('event-row');
+    pressRow(1);
+    const video = screen.getByTestId('preview-player').querySelector('video')!;
+    expect(video.currentTime).toBe(5);
+
+    // 여러 줄을 고를 때는 옮기지 않는다.
+    pressRow(0, {ctrlKey: true});
+    expect(video.currentTime).toBe(5);
   });
 
   it('keeps save disabled until something changes', async () => {
@@ -576,14 +596,15 @@ describe('SubtitleEditor search', () => {
 });
 
 describe('SubtitleEditor preview stage', () => {
-  it('stands the shape tools vertically beside the video', async () => {
+  it('lays the shape tools in a row under the video', async () => {
     renderEditor();
     await screen.findByTestId('event-grid');
 
     const tools = screen.getByTestId('shape-tools');
-    expect(tools).toHaveAttribute('aria-orientation', 'vertical');
-    // 도구는 무대 바깥(왼쪽)에 있어야 미리보기를 가리지도 밀지도 않는다.
+    expect(tools).toHaveAttribute('aria-orientation', 'horizontal');
+    // 도구는 무대 바깥(아래 줄)에 있어야 미리보기를 가리지도 밀지도 않는다.
     expect(screen.getByTestId('video-stage')).not.toContainElement(tools);
+    expect(screen.getByTestId('subtitle-editor-stage-bar')).toContainElement(tools);
   });
 
   it('keeps the preview box the same size when a tool is armed', async () => {
@@ -729,10 +750,11 @@ describe('SubtitleEditor shortcuts', () => {
     await screen.findByTestId('event-grid');
 
     // 큐를 고른 다음 목록 밖으로 포커스를 옮겨야 단축키가 잡힌다.
+    // 줄을 고르면 재생 위치가 그 줄의 시작(1초)으로 간다. 끝을 거기에 찍는다.
     pressRow();
     fireEvent.keyDown(document.body, {key: ']'});
 
-    await waitFor(() => expect(cueTimes()[1]).toBe('0:00:00.00'));
+    await waitFor(() => expect(cueTimes()).toEqual(['0:00:01.00', '0:00:01.00']));
   });
 
   it('ignores the stamp keys while typing in a field', async () => {

@@ -50,6 +50,7 @@ export interface SubtitleTimelineProps {
   selectedId?: string | null;
   labels?: Partial<SubtitleTimelineLabels>;
   readOnly?: boolean;
+  className?: string;
   onSelect?: (id: string) => void;
   onSeek?: (seconds: number) => void;
   /** 드래그가 끝났을 때 한 번만 호출된다(undo 스택에 한 스텝으로 남도록). */
@@ -71,6 +72,7 @@ export default function SubtitleTimeline({
   selectedId = null,
   labels,
   readOnly = false,
+  className,
   onSelect,
   onSeek,
   onCommit,
@@ -142,8 +144,11 @@ export default function SubtitleTimeline({
   };
 
   return (
-    <div className="flex flex-col" data-testid="subtitle-timeline">
-      <div className="flex items-center gap-1 border-b p-1">
+    <div
+      className={cn('flex min-h-0 flex-col', className)}
+      data-testid="subtitle-timeline"
+    >
+      <div className="flex shrink-0 items-center gap-1 border-b p-1">
         <Hint label={t.zoomOut}>
           <Button
             type="button"
@@ -177,7 +182,7 @@ export default function SubtitleTimeline({
 
       <div
         ref={scrollRef}
-        className="relative overflow-x-auto overflow-y-hidden"
+        className="relative min-h-0 flex-1 overflow-auto"
         onWheel={e => {
           // Ctrl/Cmd + 휠은 확대, 단독 휠은 가로 스크롤(브라우저 기본).
           if (e.ctrlKey || e.metaKey) {
@@ -194,7 +199,7 @@ export default function SubtitleTimeline({
         >
           {/* 눈금자 — 누르면 그 시각으로 시크한다. */}
           <div
-            className="absolute inset-x-0 top-0 cursor-pointer border-b bg-muted/40"
+            className="sticky top-0 z-20 cursor-pointer border-b bg-muted"
             style={{height: RULER_HEIGHT}}
             role="slider"
             aria-label={t.ruler}
@@ -270,7 +275,7 @@ export default function SubtitleTimeline({
 
           {/* 플레이헤드 */}
           <div
-            className="pointer-events-none absolute top-0 z-10 w-px bg-red-500"
+            className="pointer-events-none absolute top-0 z-30 w-px bg-red-500"
             style={{left: timeToX(currentTime, pxPerSecond), bottom: 0}}
             data-testid="timeline-playhead"
           >

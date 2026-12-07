@@ -40,6 +40,8 @@ export interface ShapeToolsProps {
   tool?: ShapeKind | null;
   labels?: Partial<ShapeToolsLabels>;
   readOnly?: boolean;
+  /** 세로(미리보기 옆) · 가로(미리보기 아래 줄). */
+  orientation?: 'vertical' | 'horizontal';
   className?: string;
   onToolChange?: (tool: ShapeKind | null) => void;
 }
@@ -55,20 +57,27 @@ export default function ShapeTools({
   tool = null,
   labels,
   readOnly = false,
+  orientation = 'vertical',
   className,
   onToolChange,
 }: ShapeToolsProps) {
+  const vertical = orientation === 'vertical';
+  const side = vertical ? 'right' : 'top';
   const t = {...DEFAULT_LABELS, ...labels};
 
   return (
     <div
-      className={cn('flex w-10 shrink-0 flex-col items-center gap-0.5 py-1', className)}
+      className={cn(
+        'flex shrink-0 items-center gap-0.5',
+        vertical ? 'w-10 flex-col py-1' : 'h-10 flex-row px-1',
+        className
+      )}
       role="toolbar"
       aria-label={t.tools}
-      aria-orientation="vertical"
+      aria-orientation={orientation}
       data-testid="shape-tools"
     >
-      <Hint label={t.select} side="right">
+      <Hint label={t.select} side={side}>
         <Button
           type="button"
           variant={tool === null ? 'secondary' : 'ghost'}
@@ -84,10 +93,12 @@ export default function ShapeTools({
         </Button>
       </Hint>
 
-      <span className="my-0.5 h-px w-5 bg-border" />
+      <span
+        className={vertical ? 'my-0.5 h-px w-5 bg-border' : 'mx-0.5 h-5 w-px bg-border'}
+      />
 
       {TOOLS.map(({kind, icon: Icon, label}) => (
-        <Hint key={kind} label={t[label]} side="right">
+        <Hint key={kind} label={t[label]} side={side}>
           <Button
             type="button"
             variant={tool === kind ? 'secondary' : 'ghost'}

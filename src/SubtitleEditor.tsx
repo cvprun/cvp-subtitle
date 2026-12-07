@@ -362,9 +362,14 @@ export default function SubtitleEditor({
     (id: string, mode: 'replace' | 'toggle' | 'extend') => {
       if (mode === 'toggle') toggleCueSelection(id);
       else if (mode === 'extend') extendCueSelection(id);
-      else selectCue(id);
+      else {
+        selectCue(id);
+        // 하나를 고르면 그 줄의 시작으로 간다. 재생 중이면 옮긴 뒤 계속 재생한다.
+        const cue = authoredCues.find(item => item.id === id);
+        if (cue) seek(cue.start);
+      }
     },
-    [selectCue, toggleCueSelection, extendCueSelection]
+    [selectCue, toggleCueSelection, extendCueSelection, authoredCues, seek]
   );
 
   // ── 저장 ────────────────────────────────────────────────────────────────────
@@ -799,55 +804,92 @@ export default function SubtitleEditor({
       )}
 
       {doc && (
-        <div className="flex min-h-0 flex-1 flex-col">
-          {/* 위쪽 — 비디오 | 타임라인·큐 편집 */}
-          <div className="flex shrink-0 flex-col border-b lg:h-[46%] lg:flex-row">
+        // 위: 목록 · 미리보기 · 속성의 세 영역. 아래: 전체 폭 타임라인. lg 미만에서는 미리보기 → 목록 → 속성 →
+        // 타임라인 순으로 쌓고 셸이 스크롤한다.
+        <div className="flex flex-1 flex-col lg:min-h-0">
+          <div className="flex flex-1 flex-col lg:min-h-0 lg:flex-row">
             <div
-              className="flex min-h-0 flex-col border-b lg:w-[46%] lg:shrink-0 lg:border-b-0 lg:border-r"
+              className="order-2 flex min-h-[24rem] flex-col border-t lg:order-1 lg:min-h-0 lg:w-[360px] lg:shrink-0 lg:border-r lg:border-t-0"
+              data-testid="subtitle-editor-list"
+            >
+              <EventGrid
+                cues={authoredCues}
+                selectedIds={selectedCueIds}
+                activeId={activeCueId}
+                currentTime={currentTime}
+                labels={gridLabels}
+                onSelect={handleSelectCue}
+                onSeek={seek}
+                onAdd={() => addCue({start: currentTime, end: currentTime + 2})}
+                onInsert={insertCueRelative}
+                onDuplicate={duplicateCue}
+                onDelete={removeCues}
+                onSetKind={setCueKind}
+                onBulkPatch={bulkPatchCues}
+                onShiftTimes={() => setShiftOpen(true)}
+                styles={doc.styles}
+              />
+            </div>
+
+            <div
+              className="order-1 flex min-h-[18rem] min-w-0 flex-1 flex-col lg:order-2 lg:min-h-0"
               data-testid="subtitle-editor-stage"
             >
-              {/* 도구는 세로 스트립으로 왼쪽에 세운다 — 폭이 고정이라 어떤 도구를
-                  골라도 미리보기 크기가 흔들리지 않는다. */}
-              <div className="flex min-h-0 flex-1">
+              <VideoStage aspect={stageAspect} className="bg-muted/30 p-2">
+                {video && (
+                  <PreviewPlayer
+                    video={video}
+                    assText={previewText}
+                    fallbackFontUrl={fallbackFontUrl}
+                    onVideoElement={handleVideoElement}
+                  />
+                )}
+                {/* 도형 편집 중에만 포인터를 받는다 — 평소에는 플레이어 컨트롤을 가리지 않는다. */}
+                <ShapeCanvas
+                  tracks={shapeTracks}
+                  playRes={playRes}
+                  currentTime={currentTime}
+                  selectedId={selectedShapeId}
+                  tool={tool}
+                  readOnly={tool === null && selectedShapeId === null}
+                  onSelect={selectShape}
+                  onCreate={(kind, points) => {
+                    addShapeTrack(createShapeTrack(kind, points, currentTime));
+                    setTool(null);
+                  }}
+                  onVertices={(trackId, points) =>
+                    putShapeKeyframe(trackId, currentTime, points)
+                  }
+                />
+              </VideoStage>
+
+              {/* 미리보기 아래 한 줄. 높이가 고정이라 도구를 골라도 미리보기 크기가 흔들리지 않는다. */}
+              <div
+                className="flex shrink-0 items-center border-t"
+                data-testid="subtitle-editor-stage-bar"
+              >
                 <ShapeTools
                   tool={tool}
                   labels={toolLabels}
-                  className="border-r"
+                  orientation="horizontal"
                   onToolChange={setTool}
                 />
-
-                <VideoStage aspect={stageAspect}>
-                  {video && (
-                    <PreviewPlayer
-                      video={video}
-                      assText={previewText}
-                      fallbackFontUrl={fallbackFontUrl}
-                      onVideoElement={handleVideoElement}
-                    />
-                  )}
-                  {/* 도형 편집 중에만 포인터를 받는다 — 평소에는 플레이어 컨트롤을 가리지 않는다. */}
-                  <ShapeCanvas
-                    tracks={shapeTracks}
-                    playRes={playRes}
-                    currentTime={currentTime}
-                    selectedId={selectedShapeId}
-                    tool={tool}
-                    readOnly={tool === null && selectedShapeId === null}
-                    onSelect={selectShape}
-                    onCreate={(kind, points) => {
-                      addShapeTrack(createShapeTrack(kind, points, currentTime));
-                      setTool(null);
-                    }}
-                    onVertices={(trackId, points) =>
-                      putShapeKeyframe(trackId, currentTime, points)
-                    }
-                  />
-                </VideoStage>
               </div>
+            </div>
 
-              {/* 높이를 고정한다 — 도형을 고를 때마다 이 칸이 자라면 그만큼
-                  미리보기가 줄어든다. */}
-              <div className="h-24 shrink-0 overflow-y-auto border-t">
+            <div
+              className="order-3 flex flex-col overflow-y-auto border-t lg:w-[300px] lg:shrink-0 lg:border-l lg:border-t-0"
+              data-testid="subtitle-editor-inspector"
+            >
+              <CueEditBox
+                cue={editedCue}
+                styles={doc.styles}
+                selectionCount={selectedCueIds.length}
+                labels={editLabels}
+                onChange={patch => activeCueId && updateCue(activeCueId, patch)}
+                onCommit={commitAndAdvance}
+              />
+              <div className="border-t">
                 <ShapePanel
                   tracks={shapeTracks}
                   selectedId={selectedShapeId}
@@ -868,55 +910,23 @@ export default function SubtitleEditor({
                 />
               </div>
             </div>
-
-            <div className="flex min-h-0 flex-1 flex-col">
-              <div className="shrink-0 border-b">
-                <SubtitleTimeline
-                  cues={authoredCues}
-                  duration={timelineDuration}
-                  currentTime={currentTime}
-                  selectedId={activeCueId}
-                  labels={timelineLabels}
-                  onSelect={selectCue}
-                  onSeek={seek}
-                  onCommit={(id, times) => updateCue(id, times)}
-                />
-              </div>
-
-              <div className="min-h-0 flex-1 overflow-y-auto">
-                <CueEditBox
-                  cue={editedCue}
-                  styles={doc.styles}
-                  selectionCount={selectedCueIds.length}
-                  labels={editLabels}
-                  onChange={patch => activeCueId && updateCue(activeCueId, patch)}
-                  onCommit={commitAndAdvance}
-                />
-              </div>
-            </div>
           </div>
 
-          {/* 아래쪽 — 큐 목록(전체 폭) */}
+          {/* 전체 폭 타임라인. 높이가 고정이고 레인이 넘치면 그 안에서 스크롤한다. */}
           <div
-            className="min-h-[24rem] flex-1 lg:min-h-0"
-            data-testid="subtitle-editor-grid"
+            className="flex h-44 shrink-0 flex-col border-t"
+            data-testid="subtitle-editor-timeline"
           >
-            <EventGrid
+            <SubtitleTimeline
+              className="flex-1"
               cues={authoredCues}
-              selectedIds={selectedCueIds}
-              activeId={activeCueId}
+              duration={timelineDuration}
               currentTime={currentTime}
-              labels={gridLabels}
-              onSelect={handleSelectCue}
+              selectedId={activeCueId}
+              labels={timelineLabels}
+              onSelect={selectCue}
               onSeek={seek}
-              onAdd={() => addCue({start: currentTime, end: currentTime + 2})}
-              onInsert={insertCueRelative}
-              onDuplicate={duplicateCue}
-              onDelete={removeCues}
-              onSetKind={setCueKind}
-              onBulkPatch={bulkPatchCues}
-              onShiftTimes={() => setShiftOpen(true)}
-              styles={doc.styles}
+              onCommit={(id, times) => updateCue(id, times)}
             />
           </div>
         </div>
