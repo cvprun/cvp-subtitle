@@ -77,6 +77,8 @@ export function Editor({
         initialAss={ass}
         onSave={save}
         fallbackFontUrl={fontUrl}
+        // Optional: host commands show in the Tools menu and bind their shortcut.
+        commands={[{id: 'help', label: 'Help', shortcut: 'F1', run: openHelp}]}
       />
     </div>
   );
@@ -88,6 +90,8 @@ export function Editor({
 - `SubtitleOverlay` draws ASS over any `<video>` without the editor.
 - Rendering uses [jassub](https://github.com/ThaUnknown/jassub) (libass in WebAssembly, in a worker).
   A strict CSP needs `'wasm-unsafe-eval'` in `script-src` and `blob:` in `worker-src`.
+- Host commands (`commands`) join the editor's Tools menu and keyboard shortcuts; the editor's own
+  shortcuts win a clash.
 - Only one editor per page: its state is a module-level store.
 
 See [docs/guides/api.md](docs/guides/api.md) for every prop, the font, the strings, CSS and the CSP.

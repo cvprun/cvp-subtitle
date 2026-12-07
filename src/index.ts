@@ -13,6 +13,7 @@ export {
   type SubtitleEditorProps,
   type SubtitleEditorSavePayload,
 } from '@/SubtitleEditor';
+export type {SubtitleEditorCommand} from '@/commands';
 export {
   useSubtitleEditor,
   currentAssText,

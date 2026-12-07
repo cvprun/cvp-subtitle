@@ -35,6 +35,7 @@ npm i @cvprun/subtitle react react-dom i18next react-i18next
 | `colorScheme`     | `'light' \| 'dark'`                         | 원문 편집기의 밝기. 없으면 `<html>` 의 `dark` · `light` 클래스와 OS 설정을 따른다                                |
 | `headerStart`     | `ReactNode`                                 | 머리 막대의 왼쪽(제목 등)                                                                                        |
 | `headerEnd`       | `ReactNode`                                 | 머리 막대의 오른쪽 끝(내보내기 · 돌아가기 등)                                                                    |
+| `commands`        | `readonly SubtitleEditorCommand[]`          | host 의 명령. 도구 메뉴 · 명령 찾기에 보이고 `shortcut` 을 키로 묶는다. 아래 "머리 막대와 명령"                  |
 | `className`       | `string`                                    | 바깥 상자의 클래스                                                                                               |
 
 `onSave` 의 `ass` 는 도형이 구워진 ASS 전문이라 어느 플레이어에서나 도형까지 보인다. `shapes` 는 편집할 수 있는 도형
@@ -99,6 +100,46 @@ export function SubtitlePage({
 
 `detectSubtitleFormat` 은 내용으로 먼저 가르고, 모르면 파일 이름의 확장자를 본다. `convertToAss` 는 큐가 하나도 없는
 SRT · WebVTT 에서 던진다. `fromSidecar` 는 모양이 어긋나면 빈 배열이고, `id` · `keyframes` 가 없는 트랙은 버린다.
+
+### 머리 막대와 명령
+
+머리 막대는 한 줄이다: `headerStart` · 상태 · 되돌리기 · 다시 실행 · 찾기 칸 · "도구" 메뉴 · 속성 패널 접기 · 저장 ·
+`headerEnd`. 상태 글자(바뀜 · 저장됨)와 저장 단추는 `onSave` 가 있을 때만 보이고, `readOnly` 면 "읽기 전용" 을 보인다.
+속성 패널 접기는 1024px 이상에서만 보이고 상태를 저장하지 않는다.
+
+"도구" 메뉴에는 찾아 바꾸기(Ctrl/⌘+H) · 시간 일괄 이동(Ctrl/⌘+I) · ASS 원문 편집 · 단축키 보기(`?`)가 있고, 구분선
+아래에 `commands` 가 `group` 별로 묶인다.
+
+```ts
+interface SubtitleEditorCommand {
+  id: string; // 목록 안에서 겹치지 않는 이름
+  label: string; // 메뉴 · 명령 찾기의 문구
+  group?: string; // 도구 메뉴에서 묶을 이름
+  shortcut?: string; // 'Mod+S' 꼴. Mod 는 macOS 의 ⌘, 그 밖의 Ctrl
+  disabled?: boolean;
+  run(): void;
+}
+```
+
+`shortcut` 의 수식 키는 `Mod` · `Ctrl` · `Meta` · `Alt` · `Shift` 이고, 마지막 토큰이 키(`KeyboardEvent.key`, 대소문자
+무시)다. 수식 키가 없는 단축키(`?` 등)는 글을 쓰는 칸에 초점이 있으면 걸리지 않는다. 편집기의 단축키(Ctrl/⌘+S · Z ·
+Shift+Z · F · H · I, `?` · `[` · `]`)와 겹치면 편집기 것이 이긴다. 다만 `onSave` 가 없으면 편집기는 Ctrl/⌘+S 를 쓰지
+않으므로 host 가 묶을 수 있다(데모는 내보내기에 쓴다).
+
+```tsx
+<SubtitleEditor
+  {...props}
+  commands={[
+    {
+      id: 'export-srt',
+      label: 'Export SRT',
+      group: 'Export',
+      shortcut: 'Mod+E',
+      run: exportSrt,
+    },
+  ]}
+/>
+```
 
 ### 편집기는 한 페이지에 하나
 

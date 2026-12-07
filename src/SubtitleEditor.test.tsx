@@ -1,4 +1,4 @@
-import {fireEvent, render, screen, waitFor} from '@testing-library/react';
+import {fireEvent, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import i18n from 'i18next';
 import {afterAll, beforeAll, beforeEach, describe, expect, it, vi} from 'vitest';
@@ -767,11 +767,14 @@ describe('SubtitleEditor styles and source', () => {
     expect(await screen.findByTestId('style-name')).toHaveValue('Sign');
   });
 
-  it('opens the source editor from the header', async () => {
+  it('opens the source editor from the tools menu', async () => {
     renderEditor();
     await screen.findByTestId('event-grid');
 
-    await userEvent.click(screen.getByTestId('open-raw'));
+    // 원문 편집은 머리 막대의 단추 대신 도구 메뉴에 있다.
+    expect(screen.queryByTestId('open-raw')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByTestId('subtitle-tools'));
+    await userEvent.click(await screen.findByTestId('tools-raw'));
     expect(await screen.findByTestId('raw-dialog')).toBeInTheDocument();
   });
 
@@ -794,13 +797,28 @@ describe('SubtitleEditor styles and source', () => {
 });
 
 describe('SubtitleEditor shortcuts', () => {
-  it('lists the shortcuts in a help popover', async () => {
+  it('lists the shortcuts from the tools menu', async () => {
     renderEditor();
     await screen.findByTestId('event-grid');
 
-    await userEvent.click(screen.getByTestId('subtitle-shortcuts'));
-    expect(await screen.findByText('Ctrl/Cmd + S')).toBeInTheDocument();
-    expect(screen.getByText('[ / ]')).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId('subtitle-tools'));
+    await userEvent.click(await screen.findByTestId('tools-shortcuts'));
+    const dialog = await screen.findByTestId('shortcuts-dialog');
+    expect(within(dialog).getByText('Ctrl+S')).toBeInTheDocument();
+    expect(within(dialog).getByText('[')).toBeInTheDocument();
+    expect(within(dialog).getByText('Space / K')).toBeInTheDocument();
+  });
+
+  it('opens the shortcuts with ? unless typing', async () => {
+    renderEditor();
+    await screen.findByTestId('event-grid');
+
+    pressRow();
+    fireEvent.keyDown(await screen.findByTestId('cue-text-editor'), {key: '?'});
+    expect(screen.queryByTestId('shortcuts-dialog')).not.toBeInTheDocument();
+
+    fireEvent.keyDown(window, {key: '?', shiftKey: true});
+    expect(await screen.findByTestId('shortcuts-dialog')).toBeInTheDocument();
   });
 
   it('stamps the playhead into the selected cue with [ and ]', async () => {
@@ -1034,7 +1052,8 @@ describe('SubtitleEditor host contract', () => {
     expect(screen.queryByTestId('subtitle-save')).toBeNull();
     // 가로채지 않은 Ctrl+S 는 브라우저 · host 의 몫으로 남는다.
     expect(fireEvent.keyDown(window, {key: 's', ctrlKey: true})).toBe(true);
-    expect(screen.getByTestId('subtitle-status')).toHaveTextContent('unsaved');
+    // 저장할 곳이 없으면 바뀜 · 저장됨도 말하지 않는다.
+    expect(screen.queryByTestId('subtitle-status')).not.toBeInTheDocument();
   });
 
   it('does not save from the keyboard when read-only', async () => {
@@ -1076,5 +1095,88 @@ describe('SubtitleEditor host contract', () => {
     const header = await screen.findByTestId('subtitle-editor-header');
     expect(header).toContainElement(screen.getByTestId('host-title'));
     expect(header).toContainElement(screen.getByRole('button', {name: 'Export'}));
+  });
+});
+
+describe('SubtitleEditor header and commands', () => {
+  it('gives find, shift and replace a visible way in', async () => {
+    renderEditor();
+    await screen.findByTestId('event-grid');
+
+    await userEvent.click(screen.getByTestId('subtitle-find'));
+    expect(await screen.findByTestId('search-dialog')).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+
+    await userEvent.click(screen.getByTestId('subtitle-tools'));
+    expect(await screen.findByTestId('tools-replace')).toHaveTextContent('Ctrl+H');
+    await userEvent.click(screen.getByTestId('tools-shift-times'));
+    expect(await screen.findByTestId('shift-times-dialog')).toBeInTheDocument();
+  });
+
+  it('lists host commands under the tools and runs them', async () => {
+    const run = vi.fn();
+    renderEditor({
+      commands: [
+        {id: 'export', label: 'Export SRT', group: 'File', shortcut: 'Mod+E', run},
+      ],
+    });
+    await screen.findByTestId('event-grid');
+
+    await userEvent.click(screen.getByTestId('subtitle-tools'));
+    const item = await screen.findByTestId('tools-export');
+    expect(item).toHaveTextContent('Export SRT');
+    expect(item).toHaveTextContent('Ctrl+E');
+    expect(screen.getByText('File')).toBeInTheDocument();
+    await userEvent.click(item);
+    expect(run).toHaveBeenCalledTimes(1);
+
+    fireEvent.keyDown(window, {key: 'e', ctrlKey: true});
+    expect(run).toHaveBeenCalledTimes(2);
+  });
+
+  it('lets the editor win a shortcut both claim', async () => {
+    const run = vi.fn();
+    renderEditor({commands: [{id: 'mine', label: 'Mine', shortcut: 'Mod+S', run}]});
+    await typeIntoCue('!');
+
+    fireEvent.keyDown(window, {key: 's', ctrlKey: true});
+    await waitFor(() => expect(onSave).toHaveBeenCalled());
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('hands Ctrl+S to the host when the editor cannot save', async () => {
+    const run = vi.fn();
+    renderEditor({
+      onSave: undefined,
+      commands: [{id: 'export', label: 'Export', shortcut: 'Mod+S', run}],
+    });
+    await screen.findByTestId('event-grid');
+
+    expect(fireEvent.keyDown(window, {key: 's', ctrlKey: true})).toBe(false);
+    expect(run).toHaveBeenCalled();
+  });
+
+  it('skips a disabled host command', async () => {
+    const run = vi.fn();
+    renderEditor({
+      commands: [{id: 'off', label: 'Off', shortcut: 'Mod+E', disabled: true, run}],
+    });
+    await screen.findByTestId('event-grid');
+
+    fireEvent.keyDown(window, {key: 'e', ctrlKey: true});
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('folds the properties panel and brings it back', async () => {
+    renderEditor();
+    await screen.findByTestId('event-grid');
+
+    const inspector = screen.getByTestId('subtitle-editor-inspector');
+    await userEvent.click(screen.getByTestId('subtitle-inspector-toggle'));
+    expect(inspector).toHaveAttribute('data-collapsed', 'true');
+    expect(inspector.className).toContain('lg:hidden');
+
+    await userEvent.click(screen.getByTestId('subtitle-inspector-toggle'));
+    expect(inspector).not.toHaveAttribute('data-collapsed');
   });
 });

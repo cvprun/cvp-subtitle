@@ -101,3 +101,20 @@ export const ReadOnly: Story = {args: {readOnly: true}};
 
 /** 동영상 없이 자막만 고친다. 무대는 문서 좌표계 비의 빈 상자다. */
 export const WithoutVideo: Story = {args: {video: null}};
+
+/** host 명령: 도구 메뉴의 구분선 아래에 묶이고, 단축키(Ctrl/⌘+E)로도 돈다. */
+export const WithHostCommands: Story = {
+  args: {
+    commands: [
+      {
+        id: 'export-srt',
+        label: 'SRT 로 내보내기',
+        group: '내보내기',
+        shortcut: 'Mod+E',
+        run: () => console.info('export srt'),
+      },
+      {id: 'export-vtt', label: 'WebVTT 로 내보내기', group: '내보내기', run: () => {}},
+      {id: 'help', label: '도움말', disabled: true, run: () => {}},
+    ],
+  },
+};

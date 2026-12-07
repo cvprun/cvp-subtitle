@@ -9,12 +9,13 @@ import {
 } from 'react';
 
 import {
-  FileCode,
-  Keyboard,
   MessageSquarePlus,
   Palette,
+  PanelRightClose,
+  PanelRightOpen,
   Redo2,
   Save,
+  Search,
   Undo2,
 } from 'lucide-react';
 
@@ -27,6 +28,15 @@ import RawTextEditor from '@/components/RawTextEditor';
 import SearchDialog, {type SearchMode} from '@/components/SearchDialog';
 import ShapeCanvas from '@/components/ShapeCanvas';
 import ShapeDrawMenu from '@/components/ShapeDrawMenu';
+import ShortcutsDialog, {type ShortcutSection} from '@/components/ShortcutsDialog';
+import ToolsMenu from '@/components/ToolsMenu';
+import {
+  findCommandForKey,
+  formatShortcut,
+  isTypingTarget,
+  type EditorCommand,
+  type SubtitleEditorCommand,
+} from '@/commands';
 import ShapeInspector from '@/components/ShapeInspector';
 import ShiftTimesDialog from '@/components/ShiftTimesDialog';
 import StyleEditor from '@/components/StyleEditor';
@@ -62,7 +72,6 @@ import {Button} from '@/ui/button';
 import {cn} from '@/ui/cn';
 import {Dialog, DialogContent, DialogHeader, DialogTitle} from '@/ui/dialog';
 import Hint from '@/ui/Hint';
-import {Popover, PopoverContent, PopoverTrigger} from '@/ui/popover';
 import {Tabs, TabsContent, TabsList, TabsTrigger} from '@/ui/tabs';
 
 export type {SubtitleEditorVideo} from '@/components/PreviewPlayer';
@@ -98,6 +107,11 @@ export interface SubtitleEditorProps {
   headerStart?: ReactNode;
   /** 머리 막대의 오른쪽 끝(돌아가기 · 내보내기 등). */
   headerEnd?: ReactNode;
+  /**
+   * host 의 명령. 도구 메뉴의 구분선 아래(`group` 별)와 명령 찾기에 보이고, `shortcut`(`'Mod+S'` 꼴)을 키로 묶는다.
+   * 편집기의 단축키와 겹치면 편집기 것이 이긴다.
+   */
+  commands?: readonly SubtitleEditorCommand[];
   className?: string;
 }
 
@@ -140,6 +154,7 @@ export default function SubtitleEditor({
   colorScheme,
   headerStart,
   headerEnd,
+  commands,
   className,
 }: SubtitleEditorProps) {
   const {t} = useSubtitleI18n();
@@ -195,6 +210,9 @@ export default function SubtitleEditor({
   const [tool, setTool] = useState<ShapeKind | null>(null);
   const [shiftOpen, setShiftOpen] = useState(false);
   const [searchMode, setSearchMode] = useState<SearchMode | null>(null);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  // 1024px 이상에서만 접는다. 상태는 저장하지 않는다.
+  const [inspectorOpen, setInspectorOpen] = useState(true);
   const [inspectorTab, setInspectorTab] = useState<'properties' | 'styles'>(
     'properties'
   );
@@ -391,12 +409,8 @@ export default function SubtitleEditor({
   );
 
   // ── 저장 ────────────────────────────────────────────────────────────────────
-  const onSaveRef = useRef(onSave);
-  useEffect(() => {
-    onSaveRef.current = onSave;
-  }, [onSave]);
   const save = useCallback(async () => {
-    const handler = onSaveRef.current;
+    const handler = onSave;
     if (readOnly || !handler || !useSubtitleEditor.getState().doc) return;
     setSaving(true);
     setError(null);
@@ -412,62 +426,137 @@ export default function SubtitleEditor({
     } finally {
       setSaving(false);
     }
-  }, [readOnly, markSaved]);
+  }, [readOnly, markSaved, onSave]);
 
-  // Ctrl/Cmd+S 저장, Ctrl/Cmd+Z / Shift+Z 되돌리기, [ / ] 로 선택 큐 시각 찍기.
-  const saveRef = useRef({save, canSave});
+  /** 편집기의 명령. 도구 메뉴 · 단축키 안내 · 명령 찾기가 함께 쓰고, 단축키도 여기서 묶는다. */
+  const editorCommands = useMemo<EditorCommand[]>(() => {
+    const stamp = (edge: 'start' | 'end') => {
+      const cue = doc?.cues.find(item => item.id === activeCueId);
+      if (!cue) return;
+      const at = currentTime;
+      if (edge === 'start') updateCue(cue.id, {start: at, end: Math.max(cue.end, at)});
+      else updateCue(cue.id, {end: at, start: Math.min(cue.start, at)});
+    };
+    const temporal = () => useSubtitleEditor.temporal.getState();
+    return [
+      // 저장할 수 없으면 Ctrl/Cmd+S 는 host 의 명령이나 브라우저에 맡긴다.
+      ...(canSave
+        ? [
+            {
+              id: 'save',
+              label: t('subtitleEditor.save'),
+              group: 'file',
+              shortcut: 'Mod+S',
+              source: 'editor',
+              run: () => void save(),
+            } satisfies EditorCommand,
+          ]
+        : []),
+      {
+        id: 'undo',
+        label: t('subtitleEditor.undo'),
+        group: 'edit',
+        shortcut: 'Mod+Z',
+        source: 'editor',
+        run: () => temporal().undo(),
+      },
+      {
+        id: 'redo',
+        label: t('subtitleEditor.redo'),
+        group: 'edit',
+        shortcut: 'Mod+Shift+Z',
+        source: 'editor',
+        run: () => temporal().redo(),
+      },
+      {
+        id: 'find',
+        label: t('subtitleEditor.commandFind'),
+        group: 'edit',
+        shortcut: 'Mod+F',
+        source: 'editor',
+        disabled: !doc,
+        run: () => setSearchMode('find'),
+      },
+      {
+        id: 'replace',
+        label: t('subtitleEditor.commandReplace'),
+        group: 'tools',
+        shortcut: 'Mod+H',
+        source: 'editor',
+        disabled: !doc,
+        run: () => setSearchMode('replace'),
+      },
+      {
+        // Aegisub 의 Shift Times 단축키.
+        id: 'shift-times',
+        label: t('subtitleEditor.commandShiftTimes'),
+        group: 'tools',
+        shortcut: 'Mod+I',
+        source: 'editor',
+        disabled: !doc,
+        run: () => setShiftOpen(true),
+      },
+      {
+        id: 'raw',
+        label: t('subtitleEditor.commandRaw'),
+        group: 'tools',
+        source: 'editor',
+        disabled: !doc,
+        run: () => setRawOpen(true),
+      },
+      {
+        id: 'shortcuts',
+        label: t('subtitleEditor.commandShortcuts'),
+        group: 'tools',
+        shortcut: '?',
+        source: 'editor',
+        run: () => setShortcutsOpen(true),
+      },
+      {
+        id: 'stamp-start',
+        label: t('subtitleEditor.commandStampStart'),
+        group: 'cue',
+        shortcut: '[',
+        source: 'editor',
+        disabled: activeCueId === null,
+        run: () => stamp('start'),
+      },
+      {
+        id: 'stamp-end',
+        label: t('subtitleEditor.commandStampEnd'),
+        group: 'cue',
+        shortcut: ']',
+        source: 'editor',
+        disabled: activeCueId === null,
+        run: () => stamp('end'),
+      },
+    ];
+  }, [t, canSave, doc, activeCueId, currentTime, updateCue, save]);
+
+  const allCommands = useMemo<EditorCommand[]>(
+    () => [
+      ...editorCommands,
+      ...(commands ?? []).map(command => ({...command, source: 'host' as const})),
+    ],
+    [editorCommands, commands]
+  );
+  const commandsRef = useRef(allCommands);
   useEffect(() => {
-    saveRef.current = {save, canSave};
-  }, [save, canSave]);
-  const stampRef = useRef({currentTime, activeCueId, updateCue, doc});
-  useEffect(() => {
-    stampRef.current = {currentTime, activeCueId, updateCue, doc};
-  }, [currentTime, activeCueId, updateCue, doc]);
+    commandsRef.current = allCommands;
+  }, [allCommands]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey) {
-        const key = e.key.toLowerCase();
-        if (key === 's') {
-          // 저장할 수 없으면 브라우저 · host 의 처리에 맡긴다.
-          if (!saveRef.current.canSave) return;
-          e.preventDefault();
-          void saveRef.current.save();
-        } else if (key === 'f' || key === 'h') {
-          e.preventDefault();
-          setSearchMode(key === 'f' ? 'find' : 'replace');
-        } else if (key === 'i') {
-          // Aegisub 의 Shift Times 단축키.
-          e.preventDefault();
-          setShiftOpen(true);
-        } else if (key === 'z') {
-          e.preventDefault();
-          const temporal = useSubtitleEditor.temporal.getState();
-          if (e.shiftKey) temporal.redo();
-          else temporal.undo();
-        }
-        return;
-      }
-
-      if (e.key !== '[' && e.key !== ']') return;
-      // 글자를 입력하는 중이면 단축키로 가로채지 않는다.
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-
-      const {
-        currentTime: at,
-        activeCueId: id,
-        updateCue: update,
-        doc: model,
-      } = stampRef.current;
-      const cue = model?.cues.find(item => item.id === id);
-      if (!cue) return;
+      if (e.defaultPrevented) return;
+      // 앞의 것(편집기 명령)이 이긴다. 수식 키가 없는 단축키는 글을 쓰는 중이면 걸리지 않는다.
+      const command = findCommandForKey(
+        commandsRef.current,
+        e,
+        isTypingTarget(e.target)
+      );
+      if (!command) return;
       e.preventDefault();
-      if (e.key === '[') {
-        update(cue.id, {start: at, end: Math.max(cue.end, at)});
-      } else {
-        update(cue.id, {end: at, start: Math.min(cue.start, at)});
-      }
+      command.run();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -719,13 +808,54 @@ export default function SubtitleEditor({
     [t]
   );
 
+  const shortcutSections = useMemo<ShortcutSection[]>(() => {
+    const keyed = (group: string) =>
+      allCommands
+        .filter(command => command.group === group && command.shortcut)
+        .map(command => ({keys: command.shortcut!, label: command.label}));
+    return [
+      {
+        title: t('subtitleEditor.shortcutGroupEdit'),
+        items: [...keyed('file'), ...keyed('edit'), ...keyed('tools')],
+      },
+      {
+        title: t('subtitleEditor.shortcutGroupCue'),
+        items: [
+          ...keyed('cue'),
+          {keys: 'Enter', label: t('subtitleEditor.shortcutNextLine')},
+          {keys: 'Shift+Enter', label: t('subtitleEditor.shortcutLineBreak')},
+          {keys: '↑ / ↓', label: t('subtitleEditor.shortcutListMove')},
+          {keys: 'Delete', label: t('subtitleEditor.shortcutDelete')},
+        ],
+      },
+      {
+        title: t('subtitleEditor.shortcutGroupPlayback'),
+        items: [
+          {keys: 'Space / K', label: t('subtitleEditor.shortcutPlay')},
+          {keys: '← / →', label: t('subtitleEditor.shortcutSeek')},
+          {keys: 'Ctrl/⌘ + Wheel', label: t('subtitleEditor.shortcutZoom')},
+          {keys: 'Esc', label: t('subtitleEditor.shortcutStopDrawing')},
+        ],
+      },
+      {
+        title: t('subtitleEditor.shortcutGroupHost'),
+        items: allCommands
+          .filter(command => command.source === 'host' && command.shortcut)
+          .map(command => ({keys: command.shortcut!, label: command.label})),
+      },
+    ];
+  }, [allCommands, t]);
+
+  // 바뀜 · 저장됨은 저장할 곳(`onSave`)이 있을 때만 뜻이 있다.
   const statusText = readOnly
     ? t('subtitleEditor.readOnly')
-    : dirty
-      ? t('subtitleEditor.unsaved')
-      : savedAt
-        ? t('subtitleEditor.saved')
-        : '';
+    : !canSave
+      ? ''
+      : dirty
+        ? t('subtitleEditor.unsaved')
+        : savedAt
+          ? t('subtitleEditor.saved')
+          : '';
 
   return (
     // host 가 준 높이를 채운다. 스크롤은 각 패널 안에서만 생긴다. lg 미만에서는 패널을 세로로 쌓으므로 이 셸이
@@ -742,14 +872,16 @@ export default function SubtitleEditor({
         data-testid="subtitle-editor-header"
       >
         <div className="flex min-w-0 flex-1 items-center gap-2">{headerStart}</div>
-        <div className="flex items-center gap-2">
-          <span
-            className="hidden text-xs text-muted-foreground sm:inline"
-            data-testid="subtitle-status"
-          >
-            {statusText}
-          </span>
-          <Hint label={t('subtitleEditor.undo')}>
+        <div className="flex items-center gap-1">
+          {statusText && (
+            <span
+              className="mr-1 hidden text-xs text-muted-foreground sm:inline"
+              data-testid="subtitle-status"
+            >
+              {statusText}
+            </span>
+          )}
+          <Hint label={`${t('subtitleEditor.undo')} (${formatShortcut('Mod+Z')})`}>
             <Button
               type="button"
               variant="ghost"
@@ -762,7 +894,9 @@ export default function SubtitleEditor({
               <Undo2 className="h-4 w-4" aria-hidden="true" />
             </Button>
           </Hint>
-          <Hint label={t('subtitleEditor.redo')}>
+          <Hint
+            label={`${t('subtitleEditor.redo')} (${formatShortcut('Mod+Shift+Z')})`}
+          >
             <Button
               type="button"
               variant="ghost"
@@ -775,24 +909,57 @@ export default function SubtitleEditor({
               <Redo2 className="h-4 w-4" aria-hidden="true" />
             </Button>
           </Hint>
-          <Hint label={t('subtitleEditor.tabRaw')}>
+          {/* 찾기 칸: 누르면 찾기를 연다. 입력칸처럼 보여 찾기가 있다는 것을 알린다. */}
+          <button
+            type="button"
+            className="mx-1 hidden h-8 w-44 items-center gap-2 rounded-md border bg-background px-2 text-left text-xs text-muted-foreground hover:bg-accent md:flex"
+            disabled={!doc}
+            onClick={() => setSearchMode('find')}
+            data-testid="subtitle-find"
+          >
+            <Search className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span className="flex-1 truncate">{t('subtitleEditor.commandFind')}</span>
+            <kbd className="font-mono text-[10px]">{formatShortcut('Mod+F')}</kbd>
+          </button>
+          <ToolsMenu
+            label={t('subtitleEditor.tools')}
+            tools={editorCommands.filter(command => command.group === 'tools')}
+            hostCommands={commands}
+          />
+          <Hint
+            label={
+              inspectorOpen
+                ? t('subtitleEditor.inspectorHide')
+                : t('subtitleEditor.inspectorShow')
+            }
+          >
             <Button
               type="button"
               variant="ghost"
               size="icon"
-              className="h-8 w-8"
-              aria-label={t('subtitleEditor.tabRaw')}
+              className="hidden h-8 w-8 lg:inline-flex"
+              aria-label={
+                inspectorOpen
+                  ? t('subtitleEditor.inspectorHide')
+                  : t('subtitleEditor.inspectorShow')
+              }
+              aria-pressed={!inspectorOpen}
               disabled={!doc}
-              onClick={() => setRawOpen(true)}
-              data-testid="open-raw"
+              onClick={() => setInspectorOpen(open => !open)}
+              data-testid="subtitle-inspector-toggle"
             >
-              <FileCode className="h-4 w-4" aria-hidden="true" />
+              {inspectorOpen ? (
+                <PanelRightClose className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <PanelRightOpen className="h-4 w-4" aria-hidden="true" />
+              )}
             </Button>
           </Hint>
           {canSave && (
             <Button
               type="button"
               size="sm"
+              className="ml-1"
               disabled={!dirty || saving}
               onClick={() => void save()}
               data-testid="subtitle-save"
@@ -801,44 +968,6 @@ export default function SubtitleEditor({
               {saving ? t('subtitleEditor.saving') : t('subtitleEditor.save')}
             </Button>
           )}
-          <Popover>
-            <Hint label={t('subtitleEditor.shortcuts')}>
-              <PopoverTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="h-8 w-8"
-                  aria-label={t('subtitleEditor.shortcuts')}
-                  data-testid="subtitle-shortcuts"
-                >
-                  <Keyboard className="h-4 w-4" aria-hidden="true" />
-                </Button>
-              </PopoverTrigger>
-            </Hint>
-            <PopoverContent align="end" className="w-80 text-sm">
-              <p className="mb-2 font-medium">{t('subtitleEditor.shortcuts')}</p>
-              <dl className="space-y-1">
-                {[
-                  ...(canSave
-                    ? [['Ctrl/Cmd + S', t('subtitleEditor.shortcutSave')]]
-                    : []),
-                  ['Ctrl/Cmd + Z / ⇧Z', t('subtitleEditor.shortcutUndo')],
-                  ['Space / K', t('subtitleEditor.shortcutPlay')],
-                  ['← / →', t('subtitleEditor.shortcutSeek')],
-                  ['[ / ]', t('subtitleEditor.shortcutStamp')],
-                  ['Ctrl/Cmd + I', t('subtitleEditor.shortcutShift')],
-                  ['Ctrl/Cmd + F / H', t('subtitleEditor.shortcutSearch')],
-                  ['Ctrl/Cmd + Wheel', t('subtitleEditor.shortcutZoom')],
-                ].map(([keys, description]) => (
-                  <div key={keys} className="flex justify-between gap-3">
-                    <dt className="font-mono text-xs text-muted-foreground">{keys}</dt>
-                    <dd className="text-right text-xs">{description}</dd>
-                  </div>
-                ))}
-              </dl>
-            </PopoverContent>
-          </Popover>
           {headerEnd}
         </div>
       </div>
@@ -950,8 +1079,12 @@ export default function SubtitleEditor({
             </div>
 
             <div
-              className="order-3 flex flex-col border-t lg:w-[300px] lg:shrink-0 lg:border-l lg:border-t-0"
+              className={cn(
+                'order-3 flex flex-col border-t lg:w-[300px] lg:shrink-0 lg:border-l lg:border-t-0',
+                !inspectorOpen && 'lg:hidden'
+              )}
               data-testid="subtitle-editor-inspector"
+              data-collapsed={!inspectorOpen || undefined}
             >
               <Tabs
                 value={inspectorTab}
@@ -1104,6 +1237,13 @@ export default function SubtitleEditor({
           </Dialog>
         </>
       )}
+
+      <ShortcutsDialog
+        open={shortcutsOpen}
+        onOpenChange={setShortcutsOpen}
+        title={t('subtitleEditor.shortcuts')}
+        sections={shortcutSections}
+      />
 
       <SearchDialog
         open={searchMode !== null}
