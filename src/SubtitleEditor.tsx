@@ -824,6 +824,18 @@ export default function SubtitleEditor({
       marginL: t('subtitleEditor.styleMarginL'),
       marginR: t('subtitleEditor.styleMarginR'),
       marginV: t('subtitleEditor.styleMarginV'),
+      position: t('subtitleEditor.inspectorPosition'),
+      alignment: t('subtitleEditor.inspectorAlignment'),
+      positionX: t('subtitleEditor.inspectorPositionX'),
+      positionY: t('subtitleEditor.inspectorPositionY'),
+      lineOnly: t('subtitleEditor.inspectorLineOnly'),
+      fromStyle: t('subtitleEditor.inspectorFromStyle'),
+      useStyle: t('subtitleEditor.inspectorUseStyle'),
+      moveLocked: t('subtitleEditor.inspectorMoveLocked'),
+      fade: t('subtitleEditor.inspectorFade'),
+      fadeIn: t('subtitleEditor.inspectorFadeIn'),
+      fadeOut: t('subtitleEditor.inspectorFadeOut'),
+      fadeComplex: t('subtitleEditor.inspectorFadeComplex'),
     }),
     [t]
   );
@@ -1311,6 +1323,7 @@ export default function SubtitleEditor({
                         styles={doc.styles}
                         currentTime={currentTime}
                         labels={cueInspectorLabels}
+                        playRes={playRes}
                         onChange={patch => activeCueId && updateCue(activeCueId, patch)}
                         styleAction={
                           <Hint label={t('subtitleEditor.inspectorEditStyle')}>

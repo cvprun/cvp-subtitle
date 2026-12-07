@@ -1277,3 +1277,29 @@ describe('SubtitleEditor player bar', () => {
     expect(video.currentTime).toBeCloseTo(1, 5);
   });
 });
+
+describe('SubtitleEditor position fields', () => {
+  it('keeps the text box chips and the position fields in step', async () => {
+    renderEditor();
+    await screen.findByTestId('event-grid');
+    pressRow();
+    const editor = await screen.findByTestId('cue-text-editor');
+
+    await userEvent.type(screen.getByTestId('cue-position-x'), '100{Enter}');
+    await waitFor(() =>
+      expect(cueTextValue()).toMatch(/^\{\\pos\(100,[\d.]+\)\}첫 줄$/)
+    );
+    expect(within(editor).getByTestId('cue-text-chip')).toHaveTextContent(
+      /^Position 100,/
+    );
+
+    // 글 상자에서 칩을 지우면 입력칸이 비고 스타일 값으로 돌아간다.
+    selectCueText(cueTextValue().indexOf('}') + 1, undefined, editor);
+    await userEvent.keyboard('{Backspace}');
+    await waitFor(() => expect(screen.getByTestId('cue-position-x')).toHaveValue(''));
+    expect(screen.getByTestId('cue-position-source')).toHaveAttribute(
+      'data-source',
+      'style'
+    );
+  });
+});

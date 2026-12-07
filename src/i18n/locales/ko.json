@@ -213,6 +213,18 @@
     "playerFullscreen": "전체 화면",
     "playerExitFullscreen": "전체 화면 끝내기",
     "commandFrameBack": "한 프레임 뒤로",
-    "commandFrameForward": "한 프레임 앞으로"
+    "commandFrameForward": "한 프레임 앞으로",
+    "inspectorPosition": "위치",
+    "inspectorAlignment": "정렬",
+    "inspectorPositionX": "X",
+    "inspectorPositionY": "Y",
+    "inspectorLineOnly": "이 줄에만 적용",
+    "inspectorFromStyle": "스타일 값",
+    "inspectorUseStyle": "스타일 값으로",
+    "inspectorMoveLocked": "\\move 로 움직이는 줄입니다. 글 상자에서 고칩니다.",
+    "inspectorFade": "페이드",
+    "inspectorFadeIn": "들어옴(ms)",
+    "inspectorFadeOut": "나감(ms)",
+    "inspectorFadeComplex": "일곱 값의 \\fade 를 쓰는 줄입니다. 글 상자에서 고칩니다."
   }
 }

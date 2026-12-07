@@ -160,3 +160,116 @@ describe('CueInspector reading speed', () => {
     expect(screen.getByTestId('cue-inspector-cps')).toHaveTextContent('—');
   });
 });
+
+describe('CueInspector position and fade', () => {
+  const RES = {width: 1280, height: 720};
+
+  function open(text: string, props: Partial<Parameters<typeof CueInspector>[0]> = {}) {
+    const onChange = vi.fn();
+    render(
+      <CueInspector
+        cue={{...CUE, text}}
+        styles={DOC.styles}
+        playRes={RES}
+        onChange={onChange}
+        {...props}
+      />
+    );
+    return onChange;
+  }
+
+  it('shows the style alignment and an anchored placeholder without tags', () => {
+    open('첫 줄');
+    expect(screen.getByTestId('cue-alignment-2')).toHaveAttribute(
+      'aria-checked',
+      'true'
+    );
+    expect(screen.getByTestId('cue-position-source')).toHaveAttribute(
+      'data-source',
+      'style'
+    );
+    expect(screen.queryByTestId('cue-position-reset')).toBeNull();
+    // 가운데 아래: 가로 가운데, 세로는 이 줄의 세로 여백(30) 위.
+    expect(screen.getByTestId('cue-position-x')).toHaveAttribute('placeholder', '640');
+    expect(screen.getByTestId('cue-position-y')).toHaveAttribute('placeholder', '690');
+  });
+
+  it('writes the alignment and drops it again for the style value', async () => {
+    const onChange = open('첫 줄');
+    await userEvent.click(screen.getByTestId('cue-alignment-7'));
+    expect(onChange).toHaveBeenLastCalledWith({text: '{\\an7}첫 줄'});
+  });
+
+  it('drops the alignment tag when the style alignment is picked', async () => {
+    const onChange = open('{\\an7}첫 줄');
+    expect(screen.getByTestId('cue-position-source')).toHaveAttribute(
+      'data-source',
+      'line'
+    );
+    await userEvent.click(screen.getByTestId('cue-alignment-2'));
+    expect(onChange).toHaveBeenLastCalledWith({text: '첫 줄'});
+  });
+
+  it('writes \\pos from one axis, keeping the anchor for the other', async () => {
+    const onChange = open('첫 줄');
+    await userEvent.type(screen.getByTestId('cue-position-x'), '100{Enter}');
+    expect(onChange).toHaveBeenLastCalledWith({text: '{\\pos(100,690)}첫 줄'});
+  });
+
+  it('edits and clears an existing \\pos', async () => {
+    const onChange = open('{\\b1\\pos(24,300)}첫 줄');
+    const y = screen.getByTestId('cue-position-y');
+    expect(y).toHaveValue('300');
+    await userEvent.clear(y);
+    await userEvent.type(y, '310{Enter}');
+    expect(onChange).toHaveBeenLastCalledWith({text: '{\\b1\\pos(24,310)}첫 줄'});
+
+    await userEvent.clear(screen.getByTestId('cue-position-x'));
+    await userEvent.tab();
+    expect(onChange).toHaveBeenLastCalledWith({text: '{\\b1}첫 줄'});
+  });
+
+  it('goes back to the style with one button', async () => {
+    const onChange = open('{\\an8\\pos(1,2)}첫 줄');
+    await userEvent.click(screen.getByTestId('cue-position-reset'));
+    expect(onChange).toHaveBeenLastCalledWith({text: '첫 줄'});
+  });
+
+  it('locks the position of a moving line and says why', () => {
+    open('{\\move(0,0,100,100)}첫 줄');
+    expect(screen.getByTestId('cue-position-x')).toBeDisabled();
+    expect(screen.getByTestId('cue-position-move')).toBeInTheDocument();
+  });
+
+  it('writes the fade and removes it when both ends are zero', async () => {
+    const onChange = open('첫 줄');
+    await userEvent.click(screen.getByText('Fade'));
+    await userEvent.type(screen.getByTestId('cue-fade-in'), '200{Enter}');
+    expect(onChange).toHaveBeenLastCalledWith({text: '{\\fad(200,0)}첫 줄'});
+  });
+
+  it('opens with the line fade and clears it at zero', async () => {
+    const onChange = open('{\\fad(200,300)}첫 줄');
+    expect(screen.getByTestId('cue-inspector-fade')).toHaveAttribute('open');
+    expect(screen.getByTestId('cue-fade-out')).toHaveValue('300');
+    await userEvent.clear(screen.getByTestId('cue-fade-out'));
+    await userEvent.type(screen.getByTestId('cue-fade-out'), '0{Enter}');
+    expect(onChange).toHaveBeenLastCalledWith({text: '{\\fad(200,0)}첫 줄'});
+  });
+
+  it('leaves a seven-value \\fade to the text', () => {
+    open('{\\fade(255,0,255,0,100,200,300)}첫 줄');
+    expect(screen.getByTestId('cue-fade-in')).toBeDisabled();
+    expect(screen.getByTestId('cue-fade-complex')).toBeInTheDocument();
+  });
+
+  it('follows a new text from outside', () => {
+    const {rerender} = render(
+      <CueInspector cue={{...CUE, text: '{\\pos(1,2)}a'}} styles={DOC.styles} />
+    );
+    rerender(
+      <CueInspector cue={{...CUE, text: '{\\pos(5,6)}a'}} styles={DOC.styles} />
+    );
+    expect(screen.getByTestId('cue-position-x')).toHaveValue('5');
+  });
+});

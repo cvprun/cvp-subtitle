@@ -30,8 +30,12 @@ function InspectorHarness({cue: initial = DOC.cues[0]}) {
         cue={cue}
         currentTime={2}
         styles={DOC.styles}
+        playRes={{width: 1280, height: 720}}
         onChange={patch => setCue(prev => ({...prev, ...patch}))}
       />
+      <code className="block break-all p-3 text-[11px] text-muted-foreground">
+        {cue.text}
+      </code>
     </div>
   );
 }
@@ -56,4 +60,24 @@ export const Default: Story = {
 export const FastCue: Story = {
   args: {cue: DOC.cues[0], styles: DOC.styles},
   render: () => <InspectorHarness cue={{...DOC.cues[0], start: 0, end: 0.6}} />,
+};
+
+/** 이 줄에만 건 위치와 페이드. "스타일 값으로" 가 태그를 지운다. */
+export const PositionedCue: Story = {
+  args: {cue: DOC.cues[0], styles: DOC.styles},
+  render: () => (
+    <InspectorHarness
+      cue={{...DOC.cues[0], text: '{\\an8\\pos(640,80)\\fad(200,300)}화면 위의 줄'}}
+    />
+  ),
+};
+
+/** \move 로 움직이는 줄 — X · Y 는 읽기 전용이다. */
+export const MovingCue: Story = {
+  args: {cue: DOC.cues[0], styles: DOC.styles},
+  render: () => (
+    <InspectorHarness
+      cue={{...DOC.cues[0], text: '{\\move(100,600,1100,600)}지나가는 줄'}}
+    />
+  ),
 };

@@ -438,3 +438,224 @@ export function rawOffset(editorText: string, offset: number): number {
   }
   return offset + shift;
 }
+
+// ── 줄 전체 태그(위치 · 정렬 · 페이드) ──────────────────────────────────────────
+
+/** 블록 안 태그 하나와 그 원문 자리. */
+interface LocatedTag {
+  tag: TagInfo;
+  start: number;
+  end: number;
+  /** 태그가 든 블록의 자리. */
+  blockStart: number;
+  blockEnd: number;
+}
+
+function locateTags(text: string): LocatedTag[] {
+  const found: LocatedTag[] = [];
+  for (const token of tokenizeCueText(text)) {
+    if (token.kind !== 'block') continue;
+    let cursor = token.start;
+    for (const tag of parseTagBlock(token.raw)) {
+      const start = text.indexOf(tag.raw, cursor);
+      if (start < 0 || start >= token.end) continue;
+      found.push({
+        tag,
+        start,
+        end: start + tag.raw.length,
+        blockStart: token.start,
+        blockEnd: token.end,
+      });
+      cursor = start + tag.raw.length;
+    }
+  }
+  return found;
+}
+
+/** `(a,b,…)` 의 숫자들. 읽지 못한 것은 NaN. */
+function numbersIn(value: string): number[] {
+  return value
+    .replace(/^\(|\)$/g, '')
+    .split(',')
+    .map(part => Number(part.trim()));
+}
+
+/** 옛 `\a` 의 값을 `\an` 의 값으로(1–3 아래, 5–7 위, 9–11 가운데). */
+function legacyAlignment(value: number): number | null {
+  const map: Record<number, number> = {
+    1: 1,
+    2: 2,
+    3: 3,
+    5: 7,
+    6: 8,
+    7: 9,
+    9: 4,
+    10: 5,
+    11: 6,
+  };
+  return map[value] ?? null;
+}
+
+/** 소수 둘째 자리까지, 끝의 0 은 떼고 적는다. */
+function formatNumber(value: number): string {
+  return String(Math.round(value * 100) / 100);
+}
+
+/** 줄 전체에 걸리는 태그의 값. */
+export interface LineTags {
+  /** `\an`(또는 옛 `\a`)의 값 1–9. 없으면 null — 스타일의 정렬을 쓴다. */
+  alignment: number | null;
+  /** `\pos(x,y)`. 없으면 null. */
+  position: {x: number; y: number} | null;
+  /** `\move` 가 있다 — 자리가 시간에 따라 움직인다. */
+  move: boolean;
+  /** `\fad(in,out)`(ms). 없으면 null. */
+  fade: {in: number; out: number} | null;
+  /** 일곱 값의 `\fade(…)` 가 있다 — 입력칸으로 다루지 않는다. */
+  complexFade: boolean;
+}
+
+/**
+ * 줄 전체에 걸리는 태그를 읽는다. 같은 태그가 여러 번 있으면 libass 처럼 **처음 것**이 쓰인다: `\an` · `\a` 는 처음
+ * 것만, `\pos` · `\move` 는 둘 가운데 처음 것만, `\fad` · `\fade` 도 처음 것만 쓴다.
+ */
+export function readLineTags(text: string): LineTags {
+  const result: LineTags = {
+    alignment: null,
+    position: null,
+    move: false,
+    fade: null,
+    complexFade: false,
+  };
+  let alignmentSeen = false;
+  let positionSeen = false;
+  let fadeSeen = false;
+  for (const {tag} of locateTags(text)) {
+    if (tag.kind === 'alignment' && !alignmentSeen) {
+      alignmentSeen = true;
+      const value = Number(tag.value);
+      result.alignment =
+        tag.name === 'an'
+          ? Number.isInteger(value) && value >= 1 && value <= 9
+            ? value
+            : null
+          : legacyAlignment(value);
+    } else if ((tag.kind === 'position' || tag.kind === 'move') && !positionSeen) {
+      positionSeen = true;
+      if (tag.kind === 'move') {
+        result.move = true;
+      } else {
+        const [x, y] = numbersIn(tag.value);
+        if (Number.isFinite(x) && Number.isFinite(y)) result.position = {x, y};
+      }
+    } else if (tag.kind === 'fade' && !fadeSeen) {
+      fadeSeen = true;
+      const values = numbersIn(tag.value);
+      if (tag.name === 'fad' && values.length === 2 && values.every(Number.isFinite)) {
+        result.fade = {in: values[0], out: values[1]};
+      } else {
+        result.complexFade = true;
+      }
+    }
+  }
+  return result;
+}
+
+/**
+ * `names` 의 태그를 모두 지우고, `replacement` 가 있으면 처음 것의 자리(없으면 맨 앞 블록의 끝, 그것도 없으면 새 블록)에
+ * 둔다. 지우다 빈 블록(`{}`)이 되면 그 블록도 지운다. 원래부터 빈 블록은 그대로 둔다.
+ */
+function replaceLineTag(
+  text: string,
+  names: string[],
+  replacement: string | null
+): string {
+  const located = locateTags(text).filter(({tag}) => names.includes(tag.name));
+  if (located.length === 0) {
+    if (replacement === null) return text;
+    const first = tokenizeCueText(text)[0];
+    if (first?.kind === 'block' && first.start === 0) {
+      return text.slice(0, first.end - 1) + replacement + text.slice(first.end - 1);
+    }
+    return `{${replacement}}` + text;
+  }
+  let out = text;
+  // 뒤에서부터 고쳐야 앞의 자리가 그대로다. 블록마다 그 안의 태그를 고친 뒤 비었는지 본다.
+  for (let index = located.length - 1; index >= 0;) {
+    const {blockStart, blockEnd} = located[index];
+    let removed = 0;
+    for (; index >= 0 && located[index].blockStart === blockStart; index--) {
+      const {start, end} = located[index];
+      const keep = index === 0 && replacement !== null;
+      const put = keep ? (replacement as string) : '';
+      out = out.slice(0, start) + put + out.slice(end);
+      removed += end - start - put.length;
+    }
+    if (out.slice(blockStart, blockEnd - removed) === '{}') {
+      out = out.slice(0, blockStart) + out.slice(blockEnd - removed);
+    }
+  }
+  return out;
+}
+
+/** 정렬(`\an`)을 정한다. null 이면 `\an` · `\a` 를 지워 스타일의 정렬로 돌아간다. */
+export function setAlignmentTag(text: string, alignment: number | null): string {
+  const value =
+    alignment !== null &&
+    Number.isInteger(alignment) &&
+    alignment >= 1 &&
+    alignment <= 9
+      ? `\\an${alignment}`
+      : null;
+  return replaceLineTag(text, ['an', 'a'], value);
+}
+
+/** 자리(`\pos`)를 정한다. null 이면 지운다. `\move` 는 건드리지 않는다. */
+export function setPositionTag(
+  text: string,
+  position: {x: number; y: number} | null
+): string {
+  const value = position
+    ? `\\pos(${formatNumber(position.x)},${formatNumber(position.y)})`
+    : null;
+  return replaceLineTag(text, ['pos'], value);
+}
+
+/** 페이드(`\fad(in,out)`, ms)를 정한다. null 이거나 둘 다 0 이면 지운다. `\fade`(일곱 값)는 건드리지 않는다. */
+export function setFadeTag(
+  text: string,
+  fade: {in: number; out: number} | null
+): string {
+  const clean = (value: number) => Math.max(0, Math.round(value || 0));
+  const value =
+    fade && (clean(fade.in) > 0 || clean(fade.out) > 0)
+      ? `\\fad(${clean(fade.in)},${clean(fade.out)})`
+      : null;
+  return replaceLineTag(text, ['fad'], value);
+}
+
+/**
+ * `\pos` 가 없을 때 줄의 기준점이 놓이는 자리(문서 좌표). 정렬의 가로(왼 · 가운데 · 오른)와 세로(아래 · 가운데 · 위)에
+ * 여백을 적용한다 — libass 가 `\pos` 없는 줄을 놓는 자리와 같다(줄 바꿈 · 겹침 피하기는 빼고).
+ */
+export function anchorPosition(
+  alignment: number,
+  playRes: {width: number; height: number},
+  margins: {left: number; right: number; vertical: number}
+): {x: number; y: number} {
+  const column = (alignment - 1) % 3; // 0 왼, 1 가운데, 2 오른
+  const row = Math.floor((alignment - 1) / 3); // 0 아래, 1 가운데, 2 위
+  const x =
+    column === 0
+      ? margins.left
+      : column === 1
+        ? playRes.width / 2
+        : playRes.width - margins.right;
+  const y =
+    row === 0
+      ? playRes.height - margins.vertical
+      : row === 1
+        ? playRes.height / 2
+        : margins.vertical;
+  return {x, y};
+}

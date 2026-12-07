@@ -213,6 +213,18 @@
     "playerFullscreen": "Full screen",
     "playerExitFullscreen": "Exit full screen",
     "commandFrameBack": "Previous frame",
-    "commandFrameForward": "Next frame"
+    "commandFrameForward": "Next frame",
+    "inspectorPosition": "Position",
+    "inspectorAlignment": "Alignment",
+    "inspectorPositionX": "X",
+    "inspectorPositionY": "Y",
+    "inspectorLineOnly": "This line only",
+    "inspectorFromStyle": "From the style",
+    "inspectorUseStyle": "Use the style",
+    "inspectorMoveLocked": "This line moves with \\move; edit it in the text.",
+    "inspectorFade": "Fade",
+    "inspectorFadeIn": "In (ms)",
+    "inspectorFadeOut": "Out (ms)",
+    "inspectorFadeComplex": "This line uses the seven-value \\fade; edit it in the text."
   }
 }

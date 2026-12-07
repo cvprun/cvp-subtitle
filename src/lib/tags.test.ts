@@ -1,6 +1,7 @@
 import {describe, expect, it} from 'vitest';
 
 import {
+  anchorPosition,
   colorTag,
   editorOffset,
   fontSizeTag,
@@ -10,6 +11,10 @@ import {
   insertTag,
   parseTagBlock,
   rawOffset,
+  readLineTags,
+  setAlignmentTag,
+  setFadeTag,
+  setPositionTag,
   toEditorText,
   toggleTag,
   tokenizeCueText,
@@ -195,5 +200,79 @@ describe('editor text', () => {
     expect(editorOffset(raw, 2)).toBe(1);
     expect(rawOffset(doc, doc.length)).toBe(raw.length);
     expect(editorOffset(raw, raw.length)).toBe(doc.length);
+  });
+});
+
+describe('line tags', () => {
+  it('reads alignment, position and fade', () => {
+    expect(readLineTags('{\\an8\\pos(640,80)\\fad(200,300)}글')).toEqual({
+      alignment: 8,
+      position: {x: 640, y: 80},
+      move: false,
+      fade: {in: 200, out: 300},
+      complexFade: false,
+    });
+    expect(readLineTags('글')).toEqual({
+      alignment: null,
+      position: null,
+      move: false,
+      fade: null,
+      complexFade: false,
+    });
+  });
+
+  it('uses the first of repeated tags, as libass does', () => {
+    const tags = readLineTags(
+      '{\\an7\\pos(1,2)}a{\\an3\\pos(9,9)\\fad(1,1)}b{\\fad(5,5)}'
+    );
+    expect(tags.alignment).toBe(7);
+    expect(tags.position).toEqual({x: 1, y: 2});
+    expect(tags.fade).toEqual({in: 1, out: 1});
+    // \move 가 \pos 보다 먼저면 \move 가 이긴다.
+    expect(readLineTags('{\\move(0,0,10,10)\\pos(5,5)}a')).toMatchObject({
+      move: true,
+      position: null,
+    });
+  });
+
+  it('maps the legacy \\a values and marks the seven-value fade', () => {
+    expect(readLineTags('{\\a6}a').alignment).toBe(8);
+    expect(readLineTags('{\\fade(255,0,255,0,100,200,300)}a').complexFade).toBe(true);
+  });
+
+  it('writes into the leading block or a new one', () => {
+    expect(setPositionTag('글', {x: 10.5, y: 20})).toBe('{\\pos(10.5,20)}글');
+    expect(setPositionTag('{\\b1}굵게', {x: 1, y: 2})).toBe('{\\b1\\pos(1,2)}굵게');
+    expect(setAlignmentTag('{\\b1}굵게', 9)).toBe('{\\b1\\an9}굵게');
+    expect(setFadeTag('글', {in: 200, out: 0})).toBe('{\\fad(200,0)}글');
+  });
+
+  it('replaces the tag in place and drops later copies', () => {
+    expect(setPositionTag('a{\\pos(1,1)}b{\\pos(2,2)}', {x: 3, y: 4})).toBe(
+      'a{\\pos(3,4)}b'
+    );
+    expect(setAlignmentTag('{\\a5\\b1}a', 2)).toBe('{\\an2\\b1}a');
+  });
+
+  it('removes the tag and the block it emptied, but not other empty blocks', () => {
+    expect(setPositionTag('{\\pos(1,2)}글', null)).toBe('글');
+    expect(setPositionTag('{\\b1\\pos(1,2)}글', null)).toBe('{\\b1}글');
+    expect(setFadeTag('{\\fad(100,100)}{}글', {in: 0, out: 0})).toBe('{}글');
+    expect(setAlignmentTag('글', null)).toBe('글');
+  });
+
+  it('keeps every other character when only the words change', () => {
+    const text = '{\\b1}굵게{\\b0}, {\\pos(24,300)}글';
+    const moved = setPositionTag(text, {x: 30, y: 310});
+    expect(moved).toBe('{\\b1}굵게{\\b0}, {\\pos(30,310)}글');
+    expect(readLineTags(moved).position).toEqual({x: 30, y: 310});
+  });
+
+  it('places a line without \\pos by its alignment and margins', () => {
+    const res = {width: 1280, height: 720};
+    const margins = {left: 20, right: 30, vertical: 40};
+    expect(anchorPosition(2, res, margins)).toEqual({x: 640, y: 680});
+    expect(anchorPosition(7, res, margins)).toEqual({x: 20, y: 40});
+    expect(anchorPosition(6, res, margins)).toEqual({x: 1250, y: 360});
   });
 });
