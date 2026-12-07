@@ -105,7 +105,6 @@
     "rawParseError": "문서를 해석하지 못했습니다:",
     "rawDirty": "적용하지 않은 원문 편집이 있습니다.",
     "shapeTools": "도형",
-    "shapeSelect": "선택",
     "shapePolygon": "다각형",
     "shapePolyline": "폴리라인",
     "shapeRectangle": "사각형",
@@ -113,13 +112,13 @@
     "shapePoint": "점",
     "shapeCircle": "원",
     "shapeKeyframe": "현재 시각에 키프레임",
-    "shapeRemoveKeyframe": "이 키프레임 삭제",
+    "shapeRemoveKeyframe": "키프레임 삭제",
     "shapeDeleteTrack": "도형 삭제",
     "shapeColor": "색",
     "shapeWidth": "두께",
     "shapeStep": "보간 간격(ms)",
     "shapeHint": "클릭으로 정점을 찍고 더블클릭으로 마칩니다. 사각형·선·원은 끌어서 그립니다.",
-    "shapeEmpty": "아직 도형이 없습니다.",
+    "shapeEmpty": "아직 도형이 없습니다. 미리보기 아래 \"도형 그리기\" 로 그립니다.",
     "shortcuts": "단축키",
     "shortcutSave": "저장",
     "shortcutUndo": "되돌리기 / 다시 실행",
@@ -147,6 +146,13 @@
     "listClearSelection": "선택 해제",
     "inspectorProperties": "속성",
     "inspectorEditStyle": "스타일 편집",
-    "styleSample": "가나다 Abc 123"
+    "styleSample": "가나다 Abc 123",
+    "shapeDraw": "도형 그리기",
+    "shapeDrawCancel": "그리기 그만(Esc)",
+    "stageAddCue": "여기에 자막 추가",
+    "shapeSection": "모양",
+    "shapeName": "이름",
+    "shapeKind": "종류",
+    "shapeKeyframes": "키프레임"
   }
 }

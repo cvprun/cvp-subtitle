@@ -6,6 +6,7 @@ import Hint from '@/ui/Hint';
 import {Button} from '@/ui/button';
 import {formatAssTime} from '@/lib/convert';
 import type {AssCue} from '@/lib/document';
+import {trackSpan, type ShapeTrack} from '@/lib/shapes';
 import {
   assignLanes,
   computeDrag,
@@ -23,6 +24,8 @@ export interface SubtitleTimelineLabels {
   zoomOut: string;
   ruler: string;
   empty: string;
+  shapes: string;
+  shapesEmpty: string;
 }
 
 const DEFAULT_LABELS: SubtitleTimelineLabels = {
@@ -30,6 +33,8 @@ const DEFAULT_LABELS: SubtitleTimelineLabels = {
   zoomOut: 'Zoom out',
   ruler: 'Seek',
   empty: 'No cues on the timeline yet.',
+  shapes: 'Shapes',
+  shapesEmpty: 'No shapes yet. Draw one under the video.',
 };
 
 const LANE_HEIGHT = 28;
@@ -41,6 +46,8 @@ const ZOOM_FACTOR = 1.5;
 const SNAP_PX = 6;
 /** 리사이즈 손잡이의 폭. 이보다 짧은 블록은 이동만 가능하다. */
 const HANDLE_PX = 6;
+/** 자막 레인과 도형 레인 사이의 구분 띠 높이. */
+const SHAPE_DIVIDER = 6;
 
 export interface SubtitleTimelineProps {
   cues: AssCue[];
@@ -55,6 +62,10 @@ export interface SubtitleTimelineProps {
   onSeek?: (seconds: number) => void;
   /** 드래그가 끝났을 때 한 번만 호출된다(undo 스택에 한 스텝으로 남도록). */
   onCommit?: (id: string, times: {start: number; end: number}) => void;
+  /** 주면 자막 레인 아래에 도형 레인(트랙마다 한 줄)을 그린다. */
+  shapeTracks?: ShapeTrack[];
+  selectedShapeId?: string | null;
+  onSelectShape?: (id: string) => void;
 }
 
 interface DragState {
@@ -76,16 +87,29 @@ export default function SubtitleTimeline({
   onSelect,
   onSeek,
   onCommit,
+  shapeTracks,
+  selectedShapeId = null,
+  onSelectShape,
 }: SubtitleTimelineProps) {
   const t = {...DEFAULT_LABELS, ...labels};
   const scrollRef = useRef<HTMLDivElement>(null);
   const [pxPerSecond, setPxPerSecond] = useState(20);
   const [drag, setDrag] = useState<DragState | null>(null);
 
-  const span = Math.max(duration, ...cues.map(cue => cue.end), 1);
+  const span = Math.max(
+    duration,
+    ...cues.map(cue => cue.end),
+    ...(shapeTracks ?? []).map(track => trackSpan(track)?.end ?? 0),
+    1
+  );
   const contentWidth = timeToX(span, pxPerSecond);
   const lanes = useMemo(() => assignLanes(cues), [cues]);
   const rows = laneCount(lanes);
+  const shapeTop = RULER_HEIGHT + rows * LANE_HEIGHT + SHAPE_DIVIDER;
+  const shapeRows = shapeTracks ? Math.max(1, shapeTracks.length) : 0;
+  const contentHeight = shapeTracks
+    ? shapeTop + shapeRows * LANE_HEIGHT
+    : RULER_HEIGHT + rows * LANE_HEIGHT;
   const ticks = useMemo(() => tickTimes(span, pxPerSecond), [span, pxPerSecond]);
 
   const zoom = (factor: number) =>
@@ -192,7 +216,7 @@ export default function SubtitleTimeline({
       >
         <div
           className="relative"
-          style={{width: contentWidth, height: RULER_HEIGHT + rows * LANE_HEIGHT}}
+          style={{width: contentWidth, height: contentHeight}}
           onPointerMove={moveDrag}
           onPointerUp={endDrag}
           onPointerCancel={endDrag}
@@ -272,6 +296,98 @@ export default function SubtitleTimeline({
               </Hint>
             );
           })}
+
+          {/* 도형 레인: 트랙마다 한 줄. 막대는 첫 키프레임부터 끝 키프레임까지, ◆ 는 키프레임마다. */}
+          {shapeTracks && (
+            <div
+              className="absolute inset-x-0 border-t border-dashed"
+              style={{
+                top: shapeTop - SHAPE_DIVIDER / 2,
+                height: shapeRows * LANE_HEIGHT,
+              }}
+              role="group"
+              aria-label={t.shapes}
+              data-testid="timeline-shape-lane"
+            >
+              {shapeTracks.length === 0 && (
+                <p
+                  className="sticky left-0 inline-block px-2 text-[11px] leading-7 text-muted-foreground"
+                  data-testid="shape-empty"
+                >
+                  {t.shapesEmpty}
+                </p>
+              )}
+              {shapeTracks.map((track, index) => {
+                const range = trackSpan(track);
+                const selected = track.id === selectedShapeId;
+                const left = range ? timeToX(range.start, pxPerSecond) : 0;
+                const width = range
+                  ? Math.max(2, timeToX(range.end - range.start, pxPerSecond))
+                  : 0;
+                return (
+                  <div
+                    key={track.id}
+                    className="absolute inset-x-0"
+                    style={{
+                      top: SHAPE_DIVIDER / 2 + index * LANE_HEIGHT,
+                      height: LANE_HEIGHT,
+                    }}
+                    data-testid="shape-track"
+                    data-shape-id={track.id}
+                    data-selected={selected || undefined}
+                  >
+                    {range && (
+                      <button
+                        type="button"
+                        className={cn(
+                          'absolute flex items-center gap-1 overflow-hidden rounded-sm border px-1 text-left text-[11px]',
+                          selected ? 'ring-2 ring-primary' : 'hover:brightness-110'
+                        )}
+                        style={{
+                          left,
+                          width,
+                          top: 2,
+                          height: LANE_HEIGHT - 4,
+                          backgroundColor: `${track.color}33`,
+                          borderColor: `${track.color}99`,
+                        }}
+                        onClick={() => onSelectShape?.(track.id)}
+                        data-testid="shape-track-bar"
+                      >
+                        <span
+                          className="h-2.5 w-2.5 shrink-0 rounded-sm"
+                          style={{backgroundColor: track.color}}
+                          aria-hidden="true"
+                        />
+                        <span className="truncate">{track.name}</span>
+                      </button>
+                    )}
+                    {track.keyframes.map(frame => (
+                      <button
+                        key={frame.time}
+                        type="button"
+                        className={cn(
+                          'absolute z-10 h-3 w-3 -translate-x-1/2 rotate-45 border border-background',
+                          selected ? 'bg-primary' : 'bg-foreground/70'
+                        )}
+                        style={{
+                          left: timeToX(frame.time, pxPerSecond),
+                          top: LANE_HEIGHT / 2 - 6,
+                        }}
+                        aria-label={`${track.name} ${formatAssTime(frame.time * 1000)}`}
+                        onClick={() => {
+                          onSelectShape?.(track.id);
+                          onSeek?.(frame.time);
+                        }}
+                        data-testid="shape-keyframe"
+                        data-time={frame.time}
+                      />
+                    ))}
+                  </div>
+                );
+              })}
+            </div>
+          )}
 
           {/* 플레이헤드 */}
           <div

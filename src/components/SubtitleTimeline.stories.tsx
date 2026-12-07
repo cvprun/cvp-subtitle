@@ -2,6 +2,7 @@ import {useState} from 'react';
 
 import {parseAssDocument, sortCues} from '@/lib/document';
 import type {AssCue} from '@/lib/document';
+import {createShapeTrack, putKeyframe, type ShapeTrack} from '@/lib/shapes';
 
 import SubtitleTimeline from '@/components/SubtitleTimeline';
 
@@ -22,10 +23,44 @@ Dialogue: 0,0:00:09.00,0:00:12.50,Default,,0000,0000,0000,,세 번째 자막
 Comment: 0,0:00:14.00,0:00:15.00,Default,,0000,0000,0000,,검수 메모
 `);
 
+const SHAPES: ShapeTrack[] = [
+  [5, 8].reduce(
+    (track, time) =>
+      putKeyframe(track, time, [
+        {x: 100 + time * 20, y: 100},
+        {x: 300 + time * 20, y: 200},
+      ]),
+    {
+      ...createShapeTrack(
+        'rectangle',
+        [
+          {x: 100, y: 100},
+          {x: 300, y: 200},
+        ],
+        2
+      ),
+      name: 'highlight',
+      color: '#ff3b30',
+    }
+  ),
+  {
+    ...createShapeTrack('point', [{x: 800, y: 500}], 10),
+    name: 'marker',
+    color: '#22c55e',
+  },
+];
+
 /** 드래그 결과가 실제로 반영되도록 상태를 들고 있는 하네스. */
-function TimelineHarness({currentTime = 0}: {currentTime?: number}) {
+function TimelineHarness({
+  currentTime = 0,
+  withShapes = false,
+}: {
+  currentTime?: number;
+  withShapes?: boolean;
+}) {
   const [cues, setCues] = useState<AssCue[]>(DOC.cues);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [shapeId, setShapeId] = useState<string | null>(null);
   const [playhead, setPlayhead] = useState(currentTime);
 
   return (
@@ -42,6 +77,9 @@ function TimelineHarness({currentTime = 0}: {currentTime?: number}) {
             sortCues(list.map(cue => (cue.id === id ? {...cue, ...times} : cue)))
           )
         }
+        shapeTracks={withShapes ? SHAPES : undefined}
+        selectedShapeId={shapeId}
+        onSelectShape={setShapeId}
       />
     </div>
   );
@@ -61,6 +99,11 @@ export const Default: Story = {};
 
 export const WithPlayhead: Story = {
   args: {currentTime: 5},
+};
+
+/** 자막 레인 아래 도형 레인: 막대는 첫 키프레임부터 끝 키프레임까지, ◆ 는 키프레임마다. */
+export const WithShapes: Story = {
+  args: {currentTime: 5, withShapes: true},
 };
 
 export const ReadOnly: Story = {

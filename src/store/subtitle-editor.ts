@@ -183,6 +183,7 @@ export const useSubtitleEditor = create<SubtitleEditorState>()(
           doc: {...doc, cues: sortCues([...doc.cues, cue])},
           selectedCueIds: [cue.id],
           activeCueId: cue.id,
+          selectedShapeId: null,
           selectionAnchorId: cue.id,
         });
         return cue.id;
@@ -212,6 +213,7 @@ export const useSubtitleEditor = create<SubtitleEditorState>()(
           doc: {...doc, cues: sortCues([...doc.cues, copy])},
           selectedCueIds: [copy.id],
           activeCueId: copy.id,
+          selectedShapeId: null,
           selectionAnchorId: copy.id,
         });
         return copy.id;
@@ -245,6 +247,7 @@ export const useSubtitleEditor = create<SubtitleEditorState>()(
           doc: {...doc, cues: sortCues([...doc.cues, cue])},
           selectedCueIds: [cue.id],
           activeCueId: cue.id,
+          selectedShapeId: null,
           selectionAnchorId: cue.id,
         });
         return cue.id;
@@ -345,6 +348,8 @@ export const useSubtitleEditor = create<SubtitleEditorState>()(
           selectedCueIds: id ? [id] : [],
           activeCueId: id,
           selectionAnchorId: id,
+          // 자막과 도형은 한 번에 하나만 고른다 — 속성 패널이 하나다.
+          ...(id ? {selectedShapeId: null} : {}),
         }),
 
       toggleCueSelection: id => {
@@ -361,6 +366,7 @@ export const useSubtitleEditor = create<SubtitleEditorState>()(
               : activeCueId
             : id,
           selectionAnchorId: id,
+          selectedShapeId: null,
         });
       },
 
@@ -377,6 +383,7 @@ export const useSubtitleEditor = create<SubtitleEditorState>()(
           selectedCueIds: cues.slice(lo, hi + 1).map(cue => cue.id),
           activeCueId: id,
           selectionAnchorId: from < 0 ? id : selectionAnchorId,
+          selectedShapeId: null,
         });
       },
 
@@ -386,6 +393,7 @@ export const useSubtitleEditor = create<SubtitleEditorState>()(
           activeCueId:
             activeId !== undefined ? activeId : (ids[ids.length - 1] ?? null),
           selectionAnchorId: ids[0] ?? null,
+          ...(ids.length > 0 ? {selectedShapeId: null} : {}),
         }),
 
       upsertStyle: (style, previousName) => {
@@ -438,6 +446,7 @@ export const useSubtitleEditor = create<SubtitleEditorState>()(
         const tracks = [...shapeTracks, track];
         set({
           shapeTracks: tracks,
+          ...EMPTY_SELECTION,
           selectedShapeId: track.id,
           doc: doc ? rebakeDocument(doc, tracks) : doc,
         });
@@ -461,7 +470,8 @@ export const useSubtitleEditor = create<SubtitleEditorState>()(
         });
       },
 
-      selectShape: id => set({selectedShapeId: id}),
+      selectShape: id =>
+        set(id ? {...EMPTY_SELECTION, selectedShapeId: id} : {selectedShapeId: null}),
 
       putShapeKeyframe: (id, timeSeconds, points) => {
         const {doc, shapeTracks} = get();

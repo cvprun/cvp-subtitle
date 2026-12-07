@@ -620,15 +620,30 @@ describe('SubtitleEditor search', () => {
 });
 
 describe('SubtitleEditor preview stage', () => {
-  it('lays the shape tools in a row under the video', async () => {
+  it('puts the draw menu and add-cue under the video', async () => {
     renderEditor();
     await screen.findByTestId('event-grid');
 
-    const tools = screen.getByTestId('shape-tools');
-    expect(tools).toHaveAttribute('aria-orientation', 'horizontal');
+    const bar = screen.getByTestId('subtitle-editor-stage-bar');
+    const menu = screen.getByTestId('shape-draw-menu');
     // 도구는 무대 바깥(아래 줄)에 있어야 미리보기를 가리지도 밀지도 않는다.
-    expect(screen.getByTestId('video-stage')).not.toContainElement(tools);
-    expect(screen.getByTestId('subtitle-editor-stage-bar')).toContainElement(tools);
+    expect(screen.getByTestId('video-stage')).not.toContainElement(menu);
+    expect(bar).toContainElement(menu);
+    expect(bar).toContainElement(screen.getByTestId('stage-add-cue'));
+  });
+
+  it('adds a cue at the playhead from under the video', async () => {
+    renderEditor();
+    await screen.findByTestId('event-grid');
+
+    const video = screen.getByTestId('preview-player').querySelector('video');
+    if (!video) throw new Error('no video');
+    video.currentTime = 5;
+    fireEvent(video, new Event('seeked'));
+    await userEvent.click(screen.getByTestId('stage-add-cue'));
+
+    await waitFor(() => expect(screen.getAllByTestId('event-row')).toHaveLength(2));
+    expect(cueTimes(1)).toEqual(['0:00:05.00', '0:00:07.00']);
   });
 
   it('keeps the preview box the same size when a tool is armed', async () => {
@@ -636,7 +651,12 @@ describe('SubtitleEditor preview stage', () => {
     await screen.findByTestId('event-grid');
 
     const before = screen.getByTestId('video-stage-box').getAttribute('style');
-    await userEvent.click(screen.getByTestId('shape-tool-rectangle'));
+    await userEvent.click(screen.getByTestId('shape-draw-menu'));
+    await userEvent.click(await screen.findByTestId('shape-tool-rectangle'));
+    expect(screen.getByTestId('shape-draw-menu')).toHaveAttribute(
+      'data-tool',
+      'rectangle'
+    );
 
     // 힌트가 떠도 상자는 그대로다 — 예전에는 이 줄이 미리보기를 밀어냈다.
     expect(await screen.findByTestId('shape-hint')).toBeInTheDocument();
@@ -852,6 +872,31 @@ describe('SubtitleEditor shapes', () => {
     expect(await screen.findByTestId('shape-track')).toHaveTextContent('highlight');
   });
 
+  it('swaps the inspector between the picked shape and the picked cue', async () => {
+    fixture.shapes = fromSidecar(SIDECAR);
+    renderEditor();
+    await userEvent.click(await screen.findByTestId('shape-track-bar'));
+    expect(await screen.findByTestId('shape-inspector')).toBeInTheDocument();
+    expect(screen.queryByTestId('cue-inspector')).not.toBeInTheDocument();
+
+    // 자막을 고르면 도형 선택은 풀린다 — 속성 패널은 하나다.
+    pressRow();
+    expect(await screen.findByTestId('cue-inspector')).toBeInTheDocument();
+    expect(screen.queryByTestId('shape-inspector')).not.toBeInTheDocument();
+    expect(screen.getByTestId('shape-track')).not.toHaveAttribute('data-selected');
+  });
+
+  it('seeks to a keyframe from its diamond on the timeline', async () => {
+    fixture.shapes = fromSidecar(SIDECAR);
+    renderEditor();
+    await screen.findByTestId('shape-track');
+
+    await userEvent.click(screen.getAllByTestId('shape-keyframe')[1]);
+    expect(await screen.findByTestId('shape-inspector')).toBeInTheDocument();
+    const video = screen.getByTestId('preview-player').querySelector('video');
+    expect(video?.currentTime).toBe(2);
+  });
+
   it('keeps baked drawing lines out of the cue list and timeline', async () => {
     fixture.shapes = fromSidecar(SIDECAR);
     renderEditor();
@@ -881,8 +926,9 @@ describe('SubtitleEditor shapes', () => {
   it('adds a keyframe after the last one at the current time', async () => {
     fixture.shapes = fromSidecar(SIDECAR);
     renderEditor();
-    await userEvent.click(await screen.findByTestId('shape-track'));
+    await userEvent.click(await screen.findByTestId('shape-track-bar'));
     expect(screen.getAllByTestId('shape-keyframe')).toHaveLength(2);
+    expect(screen.getAllByTestId('shape-keyframe-row')).toHaveLength(2);
 
     // 키프레임(0 · 2초) 밖의 시각에서도 끝 키프레임의 모양으로 더한다.
     const video = screen.getByTestId('preview-player').querySelector('video');
@@ -891,7 +937,9 @@ describe('SubtitleEditor shapes', () => {
     fireEvent(video, new Event('seeked'));
     await userEvent.click(screen.getByTestId('shape-put-keyframe'));
 
+    // 타임라인의 ◆ 와 속성 패널의 목록에 함께 보인다.
     expect(screen.getAllByTestId('shape-keyframe')).toHaveLength(3);
+    expect(screen.getAllByTestId('shape-keyframe-row')).toHaveLength(3);
   });
 
   it('saves the body and the sidecar together', async () => {
@@ -915,7 +963,7 @@ describe('SubtitleEditor shapes', () => {
     fixture.shapes = fromSidecar(SIDECAR);
     renderEditor();
 
-    await userEvent.click(await screen.findByTestId('shape-track'));
+    await userEvent.click(await screen.findByTestId('shape-track-bar'));
     await userEvent.click(screen.getByTestId('shape-delete-track'));
     await userEvent.click(await screen.findByTestId('subtitle-save'));
 

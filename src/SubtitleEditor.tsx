@@ -8,7 +8,15 @@ import {
   type ReactNode,
 } from 'react';
 
-import {FileCode, Keyboard, Palette, Redo2, Save, Undo2} from 'lucide-react';
+import {
+  FileCode,
+  Keyboard,
+  MessageSquarePlus,
+  Palette,
+  Redo2,
+  Save,
+  Undo2,
+} from 'lucide-react';
 
 import CueInspector from '@/components/CueInspector';
 import CueList from '@/components/CueList';
@@ -18,8 +26,8 @@ import PreviewPlayer, {type SubtitleEditorVideo} from '@/components/PreviewPlaye
 import RawTextEditor from '@/components/RawTextEditor';
 import SearchDialog, {type SearchMode} from '@/components/SearchDialog';
 import ShapeCanvas from '@/components/ShapeCanvas';
-import ShapePanel from '@/components/ShapePanel';
-import ShapeTools from '@/components/ShapeTools';
+import ShapeDrawMenu from '@/components/ShapeDrawMenu';
+import ShapeInspector from '@/components/ShapeInspector';
 import ShiftTimesDialog from '@/components/ShiftTimesDialog';
 import StyleEditor from '@/components/StyleEditor';
 import SubtitleTimeline from '@/components/SubtitleTimeline';
@@ -164,6 +172,10 @@ export default function SubtitleEditor({
   const updateShapeTrack = useSubtitleEditor(state => state.updateShapeTrack);
   const removeShapeTrack = useSubtitleEditor(state => state.removeShapeTrack);
   const selectShape = useSubtitleEditor(state => state.selectShape);
+  const selectedShape = useMemo(
+    () => shapeTracks.find(track => track.id === selectedShapeId) ?? null,
+    [shapeTracks, selectedShapeId]
+  );
   const putShapeKeyframe = useSubtitleEditor(state => state.putShapeKeyframe);
   const removeShapeKeyframe = useSubtitleEditor(state => state.removeShapeKeyframe);
   const markSaved = useSubtitleEditor(state => state.markSaved);
@@ -467,6 +479,8 @@ export default function SubtitleEditor({
       zoomOut: t('subtitleEditor.zoomOut'),
       ruler: t('subtitleEditor.seek'),
       empty: t('subtitleEditor.emptyTimeline'),
+      shapes: t('subtitleEditor.shapeTools'),
+      shapesEmpty: t('subtitleEditor.shapeEmpty'),
     }),
     [t]
   );
@@ -527,10 +541,10 @@ export default function SubtitleEditor({
     [t]
   );
 
-  const toolLabels = useMemo(
+  const drawLabels = useMemo(
     () => ({
-      tools: t('subtitleEditor.shapeTools'),
-      select: t('subtitleEditor.shapeSelect'),
+      draw: t('subtitleEditor.shapeDraw'),
+      cancel: t('subtitleEditor.shapeDrawCancel'),
       polygon: t('subtitleEditor.shapePolygon'),
       polyline: t('subtitleEditor.shapePolyline'),
       rectangle: t('subtitleEditor.shapeRectangle'),
@@ -543,14 +557,26 @@ export default function SubtitleEditor({
 
   const shapeLabels = useMemo(
     () => ({
+      shape: t('subtitleEditor.shapeSection'),
+      name: t('subtitleEditor.shapeName'),
+      kind: t('subtitleEditor.shapeKind'),
+      color: t('subtitleEditor.shapeColor'),
+      opacity: t('subtitleEditor.styleOpacity'),
+      width: t('subtitleEditor.shapeWidth'),
+      keyframes: t('subtitleEditor.shapeKeyframes'),
       keyframe: t('subtitleEditor.shapeKeyframe'),
       removeKeyframe: t('subtitleEditor.shapeRemoveKeyframe'),
-      deleteTrack: t('subtitleEditor.shapeDeleteTrack'),
-      color: t('subtitleEditor.shapeColor'),
-      width: t('subtitleEditor.shapeWidth'),
+      advanced: t('subtitleEditor.inspectorAdvanced'),
       step: t('subtitleEditor.shapeStep'),
-      hint: t('subtitleEditor.shapeHint'),
-      empty: t('subtitleEditor.shapeEmpty'),
+      deleteTrack: t('subtitleEditor.shapeDeleteTrack'),
+      kinds: {
+        polygon: t('subtitleEditor.shapePolygon'),
+        polyline: t('subtitleEditor.shapePolyline'),
+        rectangle: t('subtitleEditor.shapeRectangle'),
+        line: t('subtitleEditor.shapeLine'),
+        point: t('subtitleEditor.shapePoint'),
+        circle: t('subtitleEditor.shapeCircle'),
+      },
     }),
     [t]
   );
@@ -894,12 +920,32 @@ export default function SubtitleEditor({
                 className="flex shrink-0 items-center border-t"
                 data-testid="subtitle-editor-stage-bar"
               >
-                <ShapeTools
-                  tool={tool}
-                  labels={toolLabels}
-                  orientation="horizontal"
-                  onToolChange={setTool}
-                />
+                <div className="flex h-10 w-full items-center gap-1 px-2">
+                  <ShapeDrawMenu
+                    tool={tool}
+                    labels={drawLabels}
+                    onToolChange={setTool}
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="h-7 gap-1.5 px-2"
+                    onClick={() => addCue({start: currentTime, end: currentTime + 2})}
+                    data-testid="stage-add-cue"
+                  >
+                    <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
+                    {t('subtitleEditor.stageAddCue')}
+                  </Button>
+                  {tool && (
+                    <p
+                      className="ml-2 min-w-0 truncate text-xs text-muted-foreground"
+                      data-testid="shape-hint"
+                    >
+                      {t('subtitleEditor.shapeHint')}
+                    </p>
+                  )}
+                </div>
               </div>
             </div>
 
@@ -932,7 +978,25 @@ export default function SubtitleEditor({
                   className="flex min-h-0 flex-1 flex-col"
                 >
                   <Inspector className="min-h-0 flex-1">
-                    {selectedCueIds.length > 1 ? (
+                    {selectedShape ? (
+                      <ShapeInspector
+                        track={selectedShape}
+                        currentTime={currentTime}
+                        labels={shapeLabels}
+                        onChange={patch => updateShapeTrack(selectedShape.id, patch)}
+                        onPutKeyframe={() => {
+                          // 범위 밖이면 가까운 끝 키프레임의 모양으로 더한다(키프레임이 하나뿐인 트랙도 늘릴 수 있다).
+                          const points = keyframeShapeAt(selectedShape, currentTime);
+                          if (points)
+                            putShapeKeyframe(selectedShape.id, currentTime, points);
+                        }}
+                        onRemoveKeyframe={time =>
+                          removeShapeKeyframe(selectedShape.id, time)
+                        }
+                        onSeek={seek}
+                        onDelete={() => removeShapeTrack(selectedShape.id)}
+                      />
+                    ) : selectedCueIds.length > 1 ? (
                       <MultiInspector
                         count={selectedCueIds.length}
                         styles={doc.styles}
@@ -993,26 +1057,6 @@ export default function SubtitleEditor({
                   />
                 </TabsContent>
               </Tabs>
-              <div className="max-h-48 shrink-0 overflow-y-auto border-t">
-                <ShapePanel
-                  tracks={shapeTracks}
-                  selectedId={selectedShapeId}
-                  tool={tool}
-                  currentTime={currentTime}
-                  labels={shapeLabels}
-                  onSelect={selectShape}
-                  onTrackChange={updateShapeTrack}
-                  onDeleteTrack={removeShapeTrack}
-                  onPutKeyframe={id => {
-                    const track = shapeTracks.find(item => item.id === id);
-                    // 범위 밖이면 가까운 끝 키프레임의 모양으로 더한다(키프레임이 하나뿐인 트랙도 늘릴 수 있다).
-                    const points = track ? keyframeShapeAt(track, currentTime) : null;
-                    if (points) putShapeKeyframe(id, currentTime, points);
-                  }}
-                  onRemoveKeyframe={id => removeShapeKeyframe(id, currentTime)}
-                  onSeek={seek}
-                />
-              </div>
             </div>
           </div>
 
@@ -1031,6 +1075,9 @@ export default function SubtitleEditor({
               onSelect={selectCue}
               onSeek={seek}
               onCommit={(id, times) => updateCue(id, times)}
+              shapeTracks={shapeTracks}
+              selectedShapeId={selectedShapeId}
+              onSelectShape={selectShape}
             />
           </div>
         </div>

@@ -105,7 +105,6 @@
     "rawParseError": "This document could not be parsed:",
     "rawDirty": "Unapplied source edits",
     "shapeTools": "Shapes",
-    "shapeSelect": "Select",
     "shapePolygon": "Polygon",
     "shapePolyline": "Polyline",
     "shapeRectangle": "Rectangle",
@@ -113,13 +112,13 @@
     "shapePoint": "Point",
     "shapeCircle": "Circle",
     "shapeKeyframe": "Key at playhead",
-    "shapeRemoveKeyframe": "Remove key at playhead",
+    "shapeRemoveKeyframe": "Remove keyframe",
     "shapeDeleteTrack": "Delete shape",
     "shapeColor": "Colour",
     "shapeWidth": "Width",
     "shapeStep": "Step (ms)",
     "shapeHint": "Click to place points, double-click to finish. Drag for box, line and circle.",
-    "shapeEmpty": "No shapes yet.",
+    "shapeEmpty": "No shapes yet. Draw one with \"Draw shape\" under the video.",
     "shortcuts": "Shortcuts",
     "shortcutSave": "Save",
     "shortcutUndo": "Undo / redo",
@@ -147,6 +146,13 @@
     "listClearSelection": "Clear selection",
     "inspectorProperties": "Properties",
     "inspectorEditStyle": "Edit style",
-    "styleSample": "Sample Abc 123"
+    "styleSample": "Sample Abc 123",
+    "shapeDraw": "Draw shape",
+    "shapeDrawCancel": "Stop drawing (Esc)",
+    "stageAddCue": "Add cue here",
+    "shapeSection": "Shape",
+    "shapeName": "Name",
+    "shapeKind": "Kind",
+    "shapeKeyframes": "Keyframes"
   }
 }

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {parseAssDocument} from '@/lib/document';
+import {createShapeTrack, putKeyframe, type ShapeTrack} from '@/lib/shapes';
 
 import SubtitleTimeline from '@/components/SubtitleTimeline';
 
@@ -164,5 +165,94 @@ describe('SubtitleTimeline', () => {
   it('shows an empty note with no cues', () => {
     render(<SubtitleTimeline cues={[]} duration={10} />);
     expect(screen.getByTestId('timeline-empty')).toBeInTheDocument();
+  });
+});
+
+const SHAPE: ShapeTrack = putKeyframe(
+  {
+    ...createShapeTrack(
+      'rectangle',
+      [
+        {x: 0, y: 0},
+        {x: 10, y: 10},
+      ],
+      2
+    ),
+    name: 'highlight',
+  },
+  6,
+  [
+    {x: 5, y: 5},
+    {x: 15, y: 15},
+  ]
+);
+
+describe('SubtitleTimeline shape lane', () => {
+  it('draws no shape lane unless shapes are given', () => {
+    render(<SubtitleTimeline cues={DOC.cues} duration={10} />);
+    expect(screen.queryByTestId('timeline-shape-lane')).not.toBeInTheDocument();
+  });
+
+  it('says so when there are no shapes yet', () => {
+    render(<SubtitleTimeline cues={DOC.cues} duration={10} shapeTracks={[]} />);
+    expect(screen.getByTestId('shape-empty')).toBeInTheDocument();
+  });
+
+  it('draws a bar from the first to the last keyframe and a diamond per key', () => {
+    render(<SubtitleTimeline cues={DOC.cues} duration={10} shapeTracks={[SHAPE]} />);
+    expect(screen.getAllByTestId('shape-track')).toHaveLength(1);
+    const bar = screen.getByTestId('shape-track-bar');
+    // 20 px/s 기본 배율: 2초에서 6초까지.
+    expect(bar.style.left).toBe('40px');
+    expect(bar.style.width).toBe('80px');
+    expect(bar).toHaveTextContent('highlight');
+    const keys = screen.getAllByTestId('shape-keyframe');
+    expect(keys.map(key => key.style.left)).toEqual(['40px', '120px']);
+  });
+
+  it('picks the shape from its bar', async () => {
+    const onSelectShape = vi.fn();
+    const onSeek = vi.fn();
+    render(
+      <SubtitleTimeline
+        cues={DOC.cues}
+        duration={10}
+        shapeTracks={[SHAPE]}
+        onSelectShape={onSelectShape}
+        onSeek={onSeek}
+      />
+    );
+    await userEvent.click(screen.getByTestId('shape-track-bar'));
+    expect(onSelectShape).toHaveBeenCalledWith(SHAPE.id);
+    expect(onSeek).not.toHaveBeenCalled();
+  });
+
+  it('picks the shape and seeks from a diamond', async () => {
+    const onSelectShape = vi.fn();
+    const onSeek = vi.fn();
+    render(
+      <SubtitleTimeline
+        cues={DOC.cues}
+        duration={10}
+        shapeTracks={[SHAPE]}
+        onSelectShape={onSelectShape}
+        onSeek={onSeek}
+      />
+    );
+    await userEvent.click(screen.getAllByTestId('shape-keyframe')[1]);
+    expect(onSelectShape).toHaveBeenCalledWith(SHAPE.id);
+    expect(onSeek).toHaveBeenCalledWith(6);
+  });
+
+  it('marks the selected shape', () => {
+    render(
+      <SubtitleTimeline
+        cues={DOC.cues}
+        duration={10}
+        shapeTracks={[SHAPE]}
+        selectedShapeId={SHAPE.id}
+      />
+    );
+    expect(screen.getByTestId('shape-track')).toHaveAttribute('data-selected', 'true');
   });
 });

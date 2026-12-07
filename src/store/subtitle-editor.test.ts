@@ -352,6 +352,27 @@ describe('shape tracks', () => {
     ],
   });
 
+  it('picks either a shape or cues, never both', () => {
+    const cueId = store().doc!.cues[0].id;
+    store().selectCue(cueId);
+    store().addShapeTrack(box());
+    // 새 도형을 그리면 그 도형이 골라지고 자막 선택은 풀린다.
+    expect(store().selectedShapeId).not.toBeNull();
+    expect(store().selectedCueIds).toEqual([]);
+
+    store().selectCue(cueId);
+    expect(store().selectedShapeId).toBeNull();
+
+    const shapeId = store().shapeTracks[0].id;
+    store().selectShape(shapeId);
+    expect(store().selectedCueIds).toEqual([]);
+    expect(store().activeCueId).toBeNull();
+
+    // 빈 선택으로 자막 쪽을 비우는 것은 도형 선택을 건드리지 않는다.
+    store().setCueSelection([], null);
+    expect(store().selectedShapeId).toBe(shapeId);
+  });
+
   it('bakes a new track into the document', () => {
     store().addShapeTrack(box());
     const baked = store().doc!.cues.filter(isBakedCue);
