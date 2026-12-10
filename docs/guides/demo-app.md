@@ -35,8 +35,11 @@
 ## 위 띠
 
 빈 화면에서만 위 띠를 그린다. 왼쪽의 CVP 로고는 <https://www.cvp.run> 을 새 탭으로 연다(데모의 작업을 잃지 않게).
-로고 · 탭 아이콘 · 언어 · 테마 선택 상자 · 저장소 링크는 뼈대([cvp-labeling-timeseries](https://github.com/cvprun/cvp-labeling-timeseries))와
+로고 · 언어 · 테마 선택 상자 · 저장소 링크는 뼈대([cvp-labeling-timeseries](https://github.com/cvprun/cvp-labeling-timeseries))와
 같다. 견본 메뉴는 고른 뒤 값을 두지 않아 같은 견본을 다시 고를 수 있다.
+
+탭 아이콘(`public/favicon.svg`)은 app.cvp.run 의 `favicon.svg` 에 이 라이브러리의 배지(노란색 바탕의 자막 화면)를
+얹은 것이다. 배지의 색과 그림은 `cvp-*` 라이브러리마다 달라 데모를 여럿 열어도 탭에서 구분된다.
 
 편집 화면에서는 위 띠 대신 편집기의 머리 막대 한 줄을 쓴다: 왼쪽(`headerStart`)에 로고 · 앱 이름 · "파일" 메뉴(파일 열기 ·
 새 자막 · 견본 · 내보내기) · 세션 이름, 오른쪽(`headerEnd`)에 "내보내지 않은 변경" 과 내보내기 단추. 언어 · 테마 · 저장소는
