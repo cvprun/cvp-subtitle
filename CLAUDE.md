@@ -10,6 +10,9 @@ cvp-subtitle: ASS 자막 편집기 npm 라이브러리(`@cvprun/subtitle`, `src/
 "모두 통과" 는 `./check-all.sh` 의 모든 단계(format · lint · build · pack · storybook · test · e2e) 통과를 뜻한다.
 시험 출력에 콘솔 블록(`stderr |` · `stdout |`)이 있으면 실패로 본다(`env -u AI_AGENT -u CLAUDECODE NO_COLOR=1 ./test run`).
 
+`@radix-ui/*` 는 한꺼번에 올린다. 일부만 올리면 내부 패키지가 여러 벌 설치되어 메뉴 · 대화상자가 어긋난다
+(`src/dependencies.test.ts` 가 잠금 파일을 본다. [게시](docs/guides/publishing.md) 의 "의존성").
+
 ## 문서
 
 | 할 일                                           | 문서                                                   |

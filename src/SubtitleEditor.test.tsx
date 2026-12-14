@@ -1412,3 +1412,79 @@ describe('SubtitleEditor command palette', () => {
     await waitFor(() => expect(help).toHaveBeenCalled());
   });
 });
+
+// Radix 는 열린 층(메뉴 · 대화상자 · 말풍선)을 한 목록으로 센다. 마지막 층이 닫힐 때 body 의 pointer-events 를
+// 되돌리고, Escape 는 맨 위 층만 받는다. 층마다 목록을 따로 가지면(dismissable-layer 가 여러 벌 설치되면) 이 둘이
+// 어긋난다(src/dependencies.test.ts).
+describe('SubtitleEditor layers', () => {
+  // 앞 시험이 남긴 값이 다음 시험의 "원래 값" 이 되지 않게 한다.
+  beforeEach(() => {
+    document.body.style.pointerEvents = '';
+  });
+
+  /** 대화상자와 메뉴가 모두 닫힌 뒤 줄을 더한다. body 에 `none` 이 남으면 user-event 가 클릭을 거절한다. */
+  async function addCueAfterLayersClose(rowsBefore: number) {
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
+    expect(document.body.style.pointerEvents).not.toBe('none');
+    await userEvent.click(screen.getByTestId('cue-add'));
+    expect(screen.getAllByTestId('event-row')).toHaveLength(rowsBefore + 1);
+  }
+
+  it('takes clicks again after the dialog opened from the row menu is applied', async () => {
+    renderEditor();
+    await screen.findByTestId('event-grid');
+
+    fireEvent.contextMenu(screen.getByTestId('event-row'));
+    await userEvent.click(await screen.findByTestId('event-shift-times'));
+    await userEvent.click(await screen.findByTestId('shift-apply'));
+
+    await addCueAfterLayersClose(1);
+  });
+
+  it('takes clicks again after the dialog opened from the row menu is dismissed', async () => {
+    renderEditor();
+    await screen.findByTestId('event-grid');
+
+    fireEvent.contextMenu(screen.getByTestId('event-row'));
+    await userEvent.click(await screen.findByTestId('event-shift-times'));
+    await screen.findByTestId('shift-times-dialog');
+    await userEvent.keyboard('{Escape}');
+
+    await addCueAfterLayersClose(1);
+  });
+
+  // 메뉴를 연 채 단축키로 대화상자를 연다. 메뉴는 대화상자 아래에 남고, Escape 가 위에서부터 하나씩 닫는다.
+  it('takes clicks again after a shortcut opens a dialog over an open menu', async () => {
+    renderEditor();
+    await screen.findByTestId('event-grid');
+
+    pressRow();
+    await userEvent.click(await screen.findByTestId('cue-row-menu'));
+    await screen.findByTestId('cue-row-duplicate');
+    fireEvent.keyDown(window, {key: 'k', ctrlKey: true});
+    await screen.findByTestId('command-palette');
+    await userEvent.keyboard('{Escape}');
+    await userEvent.keyboard('{Escape}');
+
+    await addCueAfterLayersClose(1);
+  });
+
+  // 말풍선은 대화상자보다 먼저 열린 층이다. Escape 는 나중에 열린 대화상자가 받는다.
+  it('closes a dialog with one Escape while a tooltip is showing', async () => {
+    renderEditor();
+    await screen.findByTestId('event-grid');
+
+    await userEvent.hover(screen.getByTestId('subtitle-command-palette'));
+    await screen.findByRole('tooltip');
+    fireEvent.keyDown(window, {key: 'i', ctrlKey: true});
+    await screen.findByTestId('shift-times-dialog');
+    await userEvent.keyboard('{Escape}');
+
+    // 닫히면 곧바로 끝난다. 닫히지 않을 때 시험 제한 시간보다 먼저 이 단언이 실패하도록 예산을 줄인다.
+    await waitFor(
+      () => expect(screen.queryByTestId('shift-times-dialog')).not.toBeInTheDocument(),
+      {timeout: 2_000}
+    );
+  });
+});

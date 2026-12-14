@@ -46,6 +46,26 @@ jassub 는 `dependencies` 라 묶지 않는다. 워커 · wasm 은 소비자의 
 소비자의 번들러가 jassub 의 워커 · wasm 을 제대로 내는지, CSP 가 그것을 막지 않는지를 게시 전에 보는 단계다. 방식은
 [cvp-labeling-3d](https://github.com/cvprun/cvp-labeling-3d) 의 같은 이름 스크립트를 본떴다.
 
+## 의존성
+
+`@radix-ui/*` 는 한꺼번에 올린다(`./npm update` 뒤에 `package.json` 의 `@radix-ui/*` 를 모두 적는다). Radix 는 열린
+층(메뉴 · 대화상자 · 선택 목록 · 말풍선)과 포커스 가두기를 모듈 전역 목록으로 세고, 패키지마다 내부 패키지
+(`react-dismissable-layer` · `react-focus-scope` · `react-focus-guards`)를 정확한 버전으로 가리킨다. 일부만 올리면
+올린 쪽과 남은 쪽이 서로 다른 내부 버전을 요구해 npm 이 사본을 패키지마다 따로 설치하고, 목록이 사본 수만큼
+갈린다. 그러면 층이 서로를 보지 못해 아래처럼 어긋난다.
+
+- 메뉴가 열린 채 대화상자가 열리면(큐의 오른쪽 버튼 메뉴의 "시간 이동", 메뉴를 연 채 누른 단축키) 대화상자를 닫은 뒤
+  `body` 에 `pointer-events: none` 이 남아 페이지 전체가 눌리지 않는다. 대화상자 쪽 사본이 `none` 을 원래 값으로
+  기억했다가 닫힐 때 되돌린다
+- 말풍선이 보이는 채로 연 대화상자가 첫 `Escape` 에 닫히지 않는다. 말풍선 쪽 사본이 자기가 맨 위 층이라고 보고
+  `Escape` 를 먼저 받는다
+
+`src/dependencies.test.ts` 가 잠금 파일에서 `@radix-ui/*` 가 패키지마다 한 벌인지 본다. 증상은
+`src/SubtitleEditor.test.tsx` 의 "SubtitleEditor layers" 와 E2E(`e2e-tests/subtitle.spec.ts` 의 20 · 21)가 본다.
+
+이 패키지를 쓰는 앱도 Radix 를 쓰면 내부 패키지가 한 벌인지 본다(`npm ls @radix-ui/react-dismissable-layer`). 여러
+벌이면 위 증상이 앱에서 난다. 앱의 `@radix-ui/*` 를 한꺼번에 올려 맞춘다.
+
 ## 게시
 
 1. `package.json` 의 `version` 을 올리고 커밋한다

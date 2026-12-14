@@ -452,3 +452,40 @@ test('19. folds the inspector away and back', async ({page}) => {
   await page.getByTestId('subtitle-inspector-toggle').click();
   await expect(inspector).toBeVisible();
 });
+
+test('20. takes clicks again after a dialog opened from a menu closes', async ({
+  page,
+}) => {
+  await openFiles(page, 'talk.srt');
+  await expect(rows(page)).toHaveCount(3);
+
+  // 줄의 오른쪽 버튼 메뉴가 대화상자를 연다. 대화상자를 닫은 뒤 body 에 pointer-events: none 이 남으면 다음 클릭이
+  // 닿지 않는다(src/dependencies.test.ts).
+  await clickRow(page, 1, 'right');
+  await page.getByTestId('event-shift-times').click();
+  await expect(page.getByTestId('shift-times-dialog')).toBeVisible();
+  await page.getByTestId('shift-apply').click();
+  await expect(page.getByTestId('shift-times-dialog')).toBeHidden();
+  await page.getByTestId('cue-add').click({timeout: 5_000});
+  await expect(rows(page)).toHaveCount(4);
+});
+
+test('21. closes a dialog with one Escape while a tooltip is showing', async ({
+  page,
+}) => {
+  await openFiles(page, 'talk.srt');
+  await expect(rows(page)).toHaveCount(3);
+
+  // 말풍선은 대화상자보다 먼저 열린 층이다. Escape 는 나중에 열린 대화상자가 받는다(src/dependencies.test.ts).
+  await page.getByTestId('subtitle-command-palette').hover();
+  await expect(page.getByRole('tooltip')).toBeVisible();
+  await page.keyboard.press('Control+i');
+  const dialog = page.getByTestId('shift-times-dialog');
+  await expect(dialog).toBeVisible();
+  // Radix 는 층이 열린 뒤 effect 에서 Escape 를 받을 층을 바꾼다. 사람처럼 대화상자가 다 열린 뒤에 누른다.
+  await dialog.evaluate(element =>
+    Promise.all(element.getAnimations().map(animation => animation.finished))
+  );
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+});
