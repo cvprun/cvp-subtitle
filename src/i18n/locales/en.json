@@ -236,5 +236,8 @@
     "commandGroupFile": "File",
     "commandGroupView": "View",
     "commandGroupShape": "Shapes"
+  },
+  "common": {
+    "close": "Close"
   }
 }

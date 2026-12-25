@@ -236,5 +236,8 @@
     "commandGroupFile": "파일",
     "commandGroupView": "보기",
     "commandGroupShape": "도형"
+  },
+  "common": {
+    "close": "닫기"
   }
 }
